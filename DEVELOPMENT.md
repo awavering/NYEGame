@@ -185,10 +185,17 @@ the server needs no restart.
 
 **Things that are different on NFSN**
 
-- Flask, Pillow and gunicorn come from NFSN's system Python (3.11), so the
-  venv is created with `--system-site-packages` and pip only adds `qrcode`.
-  There is no `venv/bin/gunicorn`; `run.sh` starts it with
+- Flask, Pillow and gunicorn come from NFSN's system Python (3.12 since the
+  2026Q4 realm), so the venv is created with `--system-site-packages` and pip
+  only adds `qrcode`. There is no `venv/bin/gunicorn`; `run.sh` starts it with
   `venv/bin/python -m gunicorn -w 1 --threads 8 -b 127.0.0.1:8080 app:app`.
+- **Realm updates can break the venv.** When NFSN moves the site to a new realm
+  with a newer Python, `qrcode` (installed for the old version) disappears and the
+  daemon fails with `No module named 'qrcode'` until NFSN stops retrying it.
+  Rebuild the venv, then start the daemon on the Site Information page:
+  `cd /home/protected/NYEGame && rm -rf venv && python3 -m venv --system-site-packages venv && venv/bin/pip install -q qrcode`
+- Non-Production sites only allow "Early" realm updates (a new realm about every
+  three months). Production sites can pick "Normal" or "Late".
 - The daemon runs as `web`, not as you. Anything it must read or write needs
   group `web` (`chgrp web <path>`).
 - DNS and HTTPS for the alias were set up automatically, because the domain's
@@ -200,7 +207,10 @@ the server needs no restart.
 **Before the party**
 
 - The site is on the Non-Production plan (1 GiB/day bandwidth). Switch to
-  Production under Billing Information for party night.
+  Production under Billing Information for party night. Then set Realm Updates
+  to "Late" so no automatic realm change lands on the night.
+- A week before, check the Recent Event Log for a realm change and load
+  `/tv` to confirm the game is still up.
 - The host key is `HOST_KEY` in the server's `.env`. If `.env` fails to load,
   the app makes up a random key (printed in the daemon log), so the host page
   is locked rather than open. To change the key, edit `.env` and restart the daemon.
