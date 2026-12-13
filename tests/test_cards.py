@@ -78,6 +78,9 @@ def edited(mutate):
         (lambda d: d["cards"][0].update(starter=1), '"starter" must be true or false'),
         (lambda d: d["cards"][0].update(mascot_caption="yes"), '"mascot_caption" must be true or false'),
         (lambda d: d["cards"][0].update(mascot_caption=True), '"mascot_caption" only works on text cards'),
+        (lambda d: d["cards"][0].update(type="who_said_it"), 'who_said_it needs "from"'),
+        (lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["nope"]}), "no card with that id"),
+        (lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["lego"]}), "not a text card"),
         (lambda d: d["settings"].update(skip_wait_seconds=-5), '"skip_wait_seconds" must be a number'),
         (lambda d: d.update(cards=[]), "non-empty list"),
         (

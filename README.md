@@ -37,6 +37,7 @@ picture from `pages/assets/` above the prompt.
 | `timer` | Start button, countdown, Done unlocks after `minutes` |
 | `gforce` | 10-second accelerometer test |
 | `light` | live camera with a brightness meter, then snap a photo |
+| `who_said_it` | another guest's answer and a button per name; guess who wrote it (set `from`) |
 
 After editing, run `python tools/check_cards.py` to catch mistakes (duplicate ids, a missing
 secret code, a typo in a card type). The server runs the same check on every save and, if
@@ -56,6 +57,14 @@ even when the deck starts over (used for "Send Albert $1"). If they skip it, it 
 line. The mascot appears on the TV saying it in a pixel-art speech bubble for 3 minutes, or
 until someone answers that card again. It stays hidden the rest of the time (used for
 "Give Crispy something to say").
+
+**Who said it?** A `who_said_it` card shows a guest something another guest typed tonight
+and asks who wrote it. `"from"` lists the text cards whose answers it may quote, for example
+`"from": ["crispy", "talent"]`. Pick cards whose answers are fun to read: answers that are
+just someone's name give nothing away and make a dull quote. A right guess earns the card's
+points, a wrong one earns nothing. The card stays out of the deck until there is an answer to
+quote and at least three guests have joined (so there's a wrong name to offer). It never
+quotes a guest's own answer or shows them the same quote twice.
 
 **Settings** at the top of `cards.json`: party name, the `albert_handle` shown in the
 "Send Albert $1" card, `approve_photos` (true = photos stay off the TV until you

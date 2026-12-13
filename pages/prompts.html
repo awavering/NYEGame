@@ -57,6 +57,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&a
 const TYPES = {
   confirm: 'Done button', text: 'Text answer', number: 'Number answer', photo: 'Photo', draw: 'Drawing',
   secret_qr: 'Secret QR', timer: 'Timer', gforce: 'G-force', light: 'Brightest light',
+  who_said_it: 'Who said it?',
 };
 const CAMERAS = { user: 'selfie camera', environment: 'back camera', library: 'camera roll' };
 const GRADES = { minutes_to_midnight: 'graded: minutes to midnight (+2 within 10 min)', scoreboard_number: 'graded: scoreboard number (+1 within 2)' };
@@ -91,6 +92,7 @@ function cardHtml(c) {
   if (c.type === 'timer') details.push(`<span><b>${esc(c.minutes)}</b> minutes</span>`);
   if (c.location) details.push(`<span>hidden: <b>${esc(c.location)}</b></span>`);
   if (c.placeholder) details.push(`<span>box says “${esc(c.placeholder)}”</span>`);
+  if (c.type === 'who_said_it') details.push(`<span>quotes answers to <b>${esc((c.from || []).join(', '))}</b></span>`);
   if (c.grade) details.push(`<span>${esc(GRADES[c.grade] || c.grade)}</span>`);
   // How likely the card is in each part of the night (1 = normal, 0 = never). Now is highlighted.
   const w = c.weights || {};
