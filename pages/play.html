@@ -55,7 +55,16 @@
   .sprite { display:block; align-self:center; image-rendering:pixelated; }
   .big-num { font-size:56px; font-weight:900; text-align:center; line-height:1.1; }
   .modal { position:fixed; inset:0; background:rgba(10,8,25,.92); display:flex; align-items:center; justify-content:center; padding:var(--s4); z-index:40; }
-  .modal .card { width:100%; max-width:480px; text-align:center; }
+  .modal .card { width:100%; max-width:480px; text-align:center; max-height:92vh; overflow-y:auto; }
+  /* "Best of the night" vote: photos in a grid, haikus in a list */
+  .ballot { display:grid; grid-template-columns:1fr 1fr; gap:var(--s2); }
+  .ballot.haikus { grid-template-columns:1fr; }
+  .ballot button { background:#2a2650; color:var(--ink); border:3px solid transparent; border-radius:12px; padding:var(--s1); font:inherit; cursor:pointer; }
+  .ballot button img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; display:block; }
+  .ballot button .h { padding:var(--s2); font-style:italic; text-align:left; font-size:15px; }
+  .ballot button.picked { border-color:var(--accent); }
+  .ballot button:disabled { opacity:.45; }
+  .ballot .tag { display:block; font-size:12px; color:var(--dim); padding-top:2px; }
   .emoji { font-size:120px; line-height:1.1; }
   .opts button { width:100%; background:#3a3562; color:var(--ink); }
   .small { color:var(--dim); font-size:14px; }
@@ -90,6 +99,7 @@ let pid = localStorage.getItem('pid');
 let me = null;
 let cardKey = '', modalKey = '';
 let dismissedPoll = null;
+let dismissedVote = null;
 let clockOffset = 0;       // server time minus phone time
 let timers = [];            // intervals to clean up when the card changes
 let camStream = null;
@@ -209,6 +219,23 @@ function drawModal() {
       <h2>Find ${n === 1 ? 'the 1 other person' : 'the ' + n + ' other people'} with this icon</h2>
       <button class="big" id="found">We found each other!</button>
       <p class="small">Show your screens to each other first.</p></div></div>`;
+  } else if (me.vote && dismissedVote !== me.vote.id) {
+    // Best-of vote. The key includes their pick, so it redraws when they change it.
+    const v = me.vote;
+    key = 'vote' + v.id + '|' + (v.voted || '') + '|' + v.entries.length;
+    const items = v.entries.map(e => {
+      const tag = e.mine ? 'Yours' : (e.key === v.voted ? 'Your vote ✓' : '');
+      const inside = v.kind === 'photo'
+        ? `<img src="${esc(e.url)}" alt="Photo by ${esc(e.name)}">`
+        : `<div class="h">${e.lines.map(esc).join('<br>')}</div>`;
+      return `<button data-key="${esc(e.key)}" class="${e.key === v.voted ? 'picked' : ''}" ${e.mine ? 'disabled' : ''}
+        aria-pressed="${e.key === v.voted}">${inside}<span class="tag">${tag}</span></button>`;
+    }).join('');
+    html = `<div class="modal"><div class="card"><div class="cat">Vote · winner gets +${v.bonus}</div>
+      <h2>Tap the ${esc(v.label)} of the night</h2>
+      <p class="small">${v.voted ? 'Vote counted. You can change it until the host closes the vote.' : 'One vote each. Not your own!'}</p>
+      <div class="ballot ${v.kind === 'haiku' ? 'haikus' : ''}">${items}</div>
+      <div class="msg" id="vmsg" role="alert"></div><button class="skip" id="vskip">${v.voted ? 'Done' : 'Not now'}</button></div></div>`;
   } else if (me.poll && !me.poll.answered && dismissedPoll !== me.poll.id) {
     key = 'poll' + me.poll.id;
     const p = me.poll;
@@ -221,6 +248,15 @@ function drawModal() {
   if (key === modalKey) return;
   modalKey = key; el.innerHTML = html;
   if (key.startsWith('icon')) $('#found').onclick = async () => { await post('/api/icon/found', { pid }); toast('+2 points!'); refresh(); };
+  if (key.startsWith('vote')) {
+    const v = me.vote;
+    el.querySelectorAll('.ballot button').forEach(b => b.onclick = async () => {
+      const r = await post('/api/vote', { pid, key: b.dataset.key });
+      if (r.error) { $('#vmsg').textContent = r.error; return; }
+      toast('Vote counted!'); refresh();
+    });
+    $('#vskip').onclick = () => { dismissedVote = v.id; drawModal(); };
+  }
   if (key.startsWith('poll')) {
     const p = me.poll;
     const send = async (value) => {

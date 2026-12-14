@@ -1364,3 +1364,128 @@ def test_old_moments_are_trimmed(make_player):
         for i in range(game.TV_MOMENTS_KEPT + 10):
             game.add_moment(ann.pid, "line", str(i))
         assert len(game.state["tv_moments"]) == game.TV_MOMENTS_KEPT
+
+
+# ---------------------------------------------------------------- best-of vote
+
+
+def photo_by(player):
+    player.give("lego")
+    player.upload("lego")
+
+
+def haiku_by(player, first_line):
+    player.give("haiku")
+    player.respond("haiku", answer=[first_line, "seven syllables go here", "and five to finish"])
+
+
+def start_vote(client, host, kind="photo", bonus=5):
+    return client.post("/api/host/vote", json={"kind": kind, "bonus": bonus}, headers=host)
+
+
+def test_vote_needs_two_entries_and_the_host(client, host, make_player):
+    ann = make_player("Ann")
+    photo_by(ann)
+    assert start_vote(client, host).get_json()["error"] == "Need at least two photos to vote on."
+    photo_by(make_player("Bob"))
+    assert client.post("/api/host/vote", json={"kind": "photo"}).status_code == 403
+    assert start_vote(client, host).get_json() == {"ok": True, "entries": 2}
+
+
+def test_photo_vote_from_start_to_winner(client, host, make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    photo_by(ann)
+    photo_by(bob)
+    start_vote(client, host, bonus=5)
+
+    ballot = cat.me()["vote"]
+    assert ballot["label"] == "best photo" and len(ballot["entries"]) == 2 and ballot["voted"] is None
+    ann_key = next(e["key"] for e in ballot["entries"] if e["name"] == "Ann")
+    bob_key = next(e["key"] for e in ballot["entries"] if e["name"] == "Bob")
+
+    # Can't vote for your own; can change your vote while it's open.
+    r = ann.client.post("/api/vote", json={"pid": ann.pid, "key": ann_key})
+    assert r.status_code == 400 and "someone else" in r.get_json()["error"]
+    assert [e["mine"] for e in ann.me()["vote"]["entries"] if e["key"] == ann_key] == [True]
+    for voter, key in [(ann, bob_key), (bob, ann_key), (cat, ann_key), (cat, bob_key), (cat, ann_key)]:
+        assert voter.client.post("/api/vote", json={"pid": voter.pid, "key": key}).status_code == 200
+    assert cat.me()["vote"]["voted"] == ann_key
+
+    tv = client.get("/api/tv").get_json()["vote"]
+    assert tv["open"] and tv["count"] == 3 and "result" not in tv  # no running tally on the TV
+
+    points_before = ann.points
+    r = client.post("/api/host/vote/close", headers=host).get_json()
+    assert r["result"]["winners"] == [{"name": "Ann", "url": r["result"]["winners"][0]["url"], "votes": 2}]
+    assert ann.points == points_before + 5
+    assert client.get("/api/tv").get_json()["vote"]["result"]["total"] == 3
+    assert cat.me()["vote"] is None  # ballot gone from phones
+    assert cat.client.post("/api/vote", json={"pid": cat.pid, "key": ann_key}).status_code == 400
+
+
+def test_haiku_vote_hides_names_on_phones_and_reveals_the_winner(client, host, make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    haiku_by(ann, "Cold breath on the porch")
+    haiku_by(bob, "Snow on the dog's nose")
+    start_vote(client, host, kind="haiku")
+    ballot = cat.me()["vote"]
+    assert all("name" not in e for e in ballot["entries"])
+    key = next(e["key"] for e in ballot["entries"] if e["lines"][0] == "Snow on the dog's nose")
+    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
+    (winner,) = client.post("/api/host/vote/close", headers=host).get_json()["result"]["winners"]
+    assert winner["name"] == "Bob" and winner["lines"][0] == "Snow on the dog's nose"
+
+
+def test_tied_vote_pays_everyone_tied(client, host, make_player):
+    ann, bob, cat, dee = (make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"])
+    photo_by(ann)
+    photo_by(bob)
+    start_vote(client, host, bonus=3)
+    keys = {e["name"]: e["key"] for e in cat.me()["vote"]["entries"]}
+    cat.client.post("/api/vote", json={"pid": cat.pid, "key": keys["Ann"]})
+    dee.client.post("/api/vote", json={"pid": dee.pid, "key": keys["Bob"]})
+    before = (ann.points, bob.points)
+    winners = client.post("/api/host/vote/close", headers=host).get_json()["result"]["winners"]
+    assert sorted(w["name"] for w in winners) == ["Ann", "Bob"]
+    assert (ann.points, bob.points) == (before[0] + 3, before[1] + 3)
+
+
+def test_vote_with_no_votes_has_no_winner(client, host, make_player):
+    photo_by(make_player("Ann"))
+    photo_by(make_player("Bob"))
+    start_vote(client, host)
+    assert client.post("/api/host/vote/close", headers=host).get_json()["result"] == {
+        "winners": [],
+        "total": 0,
+    }
+
+
+def test_vote_leaves_the_tv_after_a_while_or_when_cleared(client, host, make_player, monkeypatch):
+    photo_by(make_player("Ann"))
+    photo_by(make_player("Bob"))
+    start_vote(client, host)
+    client.post("/api/host/vote/close", headers=host)
+    assert client.get("/api/tv").get_json()["vote"] is not None
+    real = game.time.time
+    monkeypatch.setattr(game.time, "time", lambda: real() + game.VOTE_RESULTS_SECONDS + 1)
+    assert client.get("/api/tv").get_json()["vote"] is None
+    monkeypatch.undo()
+    client.post("/api/host/vote/clear", headers=host)
+    with game.lock:
+        assert game.state["vote"] is None and len(game.state["vote_log"]) == 1
+
+
+def test_removed_players_entries_and_votes_leave_the_vote(client, host, make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    photo_by(ann)
+    photo_by(bob)
+    photo_by(cat)
+    start_vote(client, host)
+    keys = {e["name"]: e["key"] for e in ann.me()["vote"]["entries"]}
+    ann.client.post("/api/vote", json={"pid": ann.pid, "key": keys["Bob"]})
+    cat.client.post("/api/vote", json={"pid": cat.pid, "key": keys["Ann"]})
+    client.post("/api/host/player/remove", json={"pid": ann.pid}, headers=host)
+    with game.lock:
+        vote = game.state["vote"]
+        assert [e["name"] for e in vote["entries"]] == ["Bob", "Cat"]
+        assert vote["votes"] == {}  # Ann's vote and the vote for Ann are both gone
