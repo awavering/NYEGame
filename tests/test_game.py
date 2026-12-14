@@ -825,6 +825,55 @@ def test_who_said_it_only_quotes_answers_about_yourself(make_player):
     assert ann.me()["card"]["quote"] == "Can juggle"
 
 
+# ---------------------------------------------------------------- word limits + claim bonus
+
+
+@pytest.mark.parametrize(
+    "card_id, answer, error",
+    [
+        ("talent", "can juggle knives", None),
+        ("talent", "can juggle four knives", "That's 4 words. Trim it to 3."),
+        ("best_2026", "saw eclipse from a canoe", None),
+        ("best_2026", "saw the eclipse", "That's 3 words. It needs exactly 5."),
+        ("best_2026", "saw the big eclipse from a canoe", "That's 7 words. It needs exactly 5."),
+        ("resolution_2027", "#FinallyLearnGuitar", None),
+        ("resolution_2027", "#Finally Learn Guitar", "That's 3 words. Keep it to one word, no spaces."),
+        ("my_2026", "road trip to the coast", None),
+        ("my_2026", "a road trip to the coast", "That's 6 words. Trim it to 5."),
+    ],
+)
+def test_word_limits(make_player, card_id, answer, error):
+    ann = make_player("Ann")
+    ann.give(card_id)
+    r = ann.respond(card_id, answer=answer)
+    if error is None:
+        assert r.status_code == 200
+    else:
+        assert r.status_code == 400 and r.get_json()["error"] == error
+
+
+def test_word_limits_reach_the_phone(make_player):
+    ann = make_player("Ann")
+    ann.give("best_2026")
+    card = ann.me()["card"]
+    assert (card["min_words"], card["max_words"]) == (5, 5)
+
+
+def test_claim_bonus_is_honor_system(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    ann.give("fav_color")
+    assert ann.me()["card"]["claim_bonus"] == "I guessed it before asking"
+    assert ann.respond("fav_color", answer="Teal", claimed=True).get_json()["points_earned"] == 2
+    bob.give("fav_color")
+    assert bob.respond("fav_color", answer="Teal", claimed=False).get_json()["points_earned"] == 1
+
+
+def test_claim_is_ignored_on_cards_without_a_claim_bonus(make_player):
+    ann = make_player("Ann")
+    ann.give("intro")
+    assert ann.respond("intro", answer="We both hate cilantro", claimed=True).get_json()["points_earned"] == 1
+
+
 # ---------------------------------------------------------------- age + "guess the average age"
 
 

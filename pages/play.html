@@ -39,6 +39,11 @@
   /* Error line: takes no space until there is an error to show. */
   .msg { color:var(--bad); }
   .msg:empty { display:none; }
+  /* live word counter under a text box that has a word limit */
+  .words { color:var(--dim); font-size:14px; margin:0; }
+  .words.over { color:var(--bad); }
+  .claim { display:flex; gap:var(--s2); align-items:center; color:var(--ink); font-size:16px; }
+  .claim input { width:22px; height:22px; }
   .toast { position:fixed; left:50%; top:var(--s4); transform:translateX(-50%); background:var(--good); color:#06281b; font-weight:800; padding:var(--s3) var(--s4); border-radius:12px; z-index:50; max-width:90%; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,.4); }
   canvas#pad { display:block; width:100%; aspect-ratio:1/1; background:#fff; border-radius:12px; touch-action:none; }
   video#cam { display:block; width:100%; border-radius:12px; background:#000; }
@@ -240,8 +245,9 @@ function drawCard() {
      who_said_it: cardWhoSaidIt }[c.type] || cardConfirm)(c, body);
 }
 
-async function respond(action, answer) {
-  const r = await post('/api/card/respond', { pid, card_id: me.card.id, action, answer });
+async function respond(action, answer, extra = {}) {
+  // extra: anything else the card needs to send, e.g. { claimed: true }.
+  const r = await post('/api/card/respond', { pid, card_id: me.card.id, action, answer, ...extra });
   afterAnswer(r, action);
   return r;
 }
@@ -264,9 +270,49 @@ function cardText(c, body) {
   // "range" (e.g. [1, 120] for an age) becomes min/max on the number box.
   // The server checks it too; this just stops obvious typos sooner.
   const range = isNum && c.range ? `min="${c.range[0]}" max="${c.range[1]}"` : '';
+  const limited = c.min_words || c.max_words;
   body.innerHTML = `<form id="ansform"><input type="${isNum ? 'number' : 'text'}" ${isNum ? 'inputmode="decimal"' : ''} ${range} id="ans" maxlength="60" placeholder="${esc(c.placeholder || 'Your answer')}" autocomplete="off" enterkeyhint="send">
+    ${limited ? '<p class="words" id="words"></p>' : ''}
+    ${c.claim_bonus ? `<label class="claim"><input type="checkbox" id="claim"> ${esc(c.claim_bonus)} (+1)</label>` : ''}
     <button class="big" id="send">Submit</button></form>`;
-  onSubmit('#ansform', () => respond('done', $('#ans').value));
+  if (limited) {
+    // Count words as they type, and turn red with advice once they go over.
+    const update = () => {
+      const n = countWords($('#ans').value);
+      const over = c.max_words && n > c.max_words;
+      $('#words').classList.toggle('over', !!over);
+      $('#words').textContent = over ? wordProblem($('#ans').value, c) : wordGoal(n, c);
+    };
+    $('#ans').oninput = update;
+    update();
+  }
+  onSubmit('#ansform', () => {
+    const problem = limited && wordProblem($('#ans').value, c);
+    if (problem) { setMsg(problem); return; }  // don't send; the server would refuse it anyway
+    return respond('done', $('#ans').value, { claimed: !!$('#claim')?.checked });
+  });
+}
+
+/* Word limits ("min_words" / "max_words" on a card). */
+function countWords(text) {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+// The grey line under the box while they type, e.g. "2 of 5 words".
+function wordGoal(n, c) {
+  if (c.min_words && c.min_words === c.max_words) return `${n} of exactly ${c.min_words} words`;
+  if (c.max_words === 1) return 'One word, no spaces';
+  if (c.max_words) return `${n} of ${c.max_words} words max`;
+  return `${n} words (at least ${c.min_words})`;
+}
+// Same wording as word_limit_problem() in app.py, so the advice matches
+// whether the phone or the server catches it. Returns '' when it's fine.
+function wordProblem(text, c) {
+  const n = countWords(text), low = c.min_words, high = c.max_words;
+  const words = n === 1 ? 'word' : 'words';
+  if (low && high && low === high && n !== low) return `That's ${n} ${words}. It needs exactly ${low}.`;
+  if (high && n > high) return high === 1 ? `That's ${n} words. Keep it to one word, no spaces.` : `That's ${n} words. Trim it to ${high}.`;
+  if (low && n < low) return `That's ${n} ${words}. It needs at least ${low}.`;
+  return '';
 }
 
 /* who said it: show another guest's answer and a button per name.

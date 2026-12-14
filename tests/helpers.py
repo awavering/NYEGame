@@ -50,10 +50,11 @@ class Player:
                 "extra": {"thing": "a test thing"},
             }
 
-    def respond(self, card_id, action="done", answer=None):
+    def respond(self, card_id, action="done", answer=None, **extra):
+        # extra: other fields the phone may send, e.g. claimed=True
         return self.client.post(
             "/api/card/respond",
-            json={"pid": self.pid, "card_id": card_id, "action": action, "answer": answer},
+            json={"pid": self.pid, "card_id": card_id, "action": action, "answer": answer, **extra},
         )
 
     def upload(self, card_id, data=None, answer=None):

@@ -71,6 +71,14 @@ quotes a guest's own answer or shows them the same quote twice.
 **Number limits:** `"range": [1, 120]` on a number card refuses answers outside that range
 ("Pick a number from 1 to 120."). Used on the age card so a joke answer can't skew the average.
 
+**Word limits:** `"max_words": 3` on a text card allows at most 3 words; set `"min_words"`
+and `"max_words"` both to 5 for "exactly five words", or `"max_words": 1` for a hashtag. The
+phone counts words as the guest types and says how to fix it ("That's 7 words. Trim it to
+5."); the server refuses answers that break the limit.
+
+**Honor-system bonus:** `"claim_bonus": "I guessed it before asking"` on a text or number card
+adds a checkbox with that label. Ticking it earns +1. Nobody checks; it's a party.
+
 **Guess the average:** `"grade": "average_answer", "of": "age"` on a number card grades the
 guess against the average of everyone's answers to the `age` card, and shows the real
 average. Within 2 earns a +2 bonus. The card stays out of the deck until `"min_answers"`

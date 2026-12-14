@@ -41,8 +41,8 @@
       "placeholder": "Woof?" },
 
     { "id": "intro", "category": "Social", "type": "text", "points": 1, "starter": true,
-      "prompt": "Introduce yourself to someone new. What's their name?",
-      "placeholder": "Their name" },
+      "prompt": "Meet someone new and find one thing you have in common (besides this party). What is it?",
+      "placeholder": "What you have in common" },
 
     { "id": "bobby_house", "category": "Photos", "type": "photo", "camera": "environment", "points": 4,
       "prompt": "Mess with Bobby's house, then take a photo of what you did",
@@ -61,16 +61,19 @@
       "prompt": "Take a photo of everyone watching the scoreboard right now" },
 
     { "id": "fav_color", "category": "Social", "type": "text", "points": 1, "starter": true,
-      "prompt": "Ask someone what their favorite color is",
+      "prompt": "Guess someone's favorite color, then ask them. What did they say?",
+      "claim_bonus": "I guessed it before asking",
       "placeholder": "Their favorite color" },
 
     { "id": "talent", "category": "Social", "type": "text", "points": 1,
-      "prompt": "Find out someone's weirdest hidden talent. What is it?",
-      "placeholder": "Their talent" },
+      "prompt": "Find someone with a hidden talent and get them to show you. Describe it in three words or fewer.",
+      "max_words": 3,
+      "placeholder": "Three words" },
 
     { "id": "best_2026", "category": "Social", "type": "text", "points": 1,
-      "prompt": "Ask someone for their best memory of 2026. Sum it up in five words.",
-      "placeholder": "Five words" },
+      "prompt": "Get someone's best memory of 2026 in exactly five words",
+      "min_words": 5, "max_words": 5,
+      "placeholder": "Exactly five words" },
 
     { "id": "birth_month", "category": "Social", "type": "text", "points": 2,
       "prompt": "Find someone born in the same month as you. Who is it?",
@@ -81,8 +84,10 @@
       "placeholder": "Song" },
 
     { "id": "resolution_2027", "category": "Social", "type": "text", "points": 1,
-      "prompt": "Find out someone's 2027 resolution",
-      "placeholder": "Their resolution",
+      "prompt": "Find out someone's 2027 resolution and turn it into a hashtag",
+      "hint": "One word, no spaces, like #FinallyLearnGuitar",
+      "max_words": 1,
+      "placeholder": "#YourHashtag",
       "weights": { "early": 0.5, "mid": 1, "late": 2 } },
 
     { "id": "my_talent", "category": "About you", "type": "text", "points": 1,
@@ -90,7 +95,7 @@
       "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
       "placeholder": "Your talent" },
 
-    { "id": "my_2026", "category": "About you", "type": "text", "points": 1,
+    { "id": "my_2026", "category": "About you", "type": "text", "points": 1, "max_words": 5,
       "prompt": "Your best memory of 2026, in five words or fewer",
       "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
       "placeholder": "Five words" },
