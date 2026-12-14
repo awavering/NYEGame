@@ -44,7 +44,8 @@
 
     { "id": "intro", "category": "Social", "type": "text", "points": 1, "starter": true,
       "prompt": "Meet someone new and find one thing you have in common (besides this party). What is it?",
-      "placeholder": "What you have in common" },
+      "placeholder": "What you have in common",
+      "tv_line": "🤝 {name} found common ground with someone new: {answer}" },
 
     { "id": "bobby_kaitlin", "category": "Photos", "type": "photo", "camera": "environment", "points": 2,
       "prompt": "Take a photo of Bobby or Kaitlin" },
@@ -64,23 +65,27 @@
     { "id": "talent", "category": "Social", "type": "text", "points": 2,
       "prompt": "Find someone with a hidden talent and get them to show you. Describe it in three words or fewer.",
       "max_words": 3,
-      "placeholder": "Three words" },
+      "placeholder": "Three words",
+      "tv_line": "🤹 {name} witnessed a hidden talent: {answer}" },
 
     { "id": "best_2026", "category": "Social", "type": "text", "points": 1,
       "prompt": "Get someone's best memory of 2026 in exactly five words",
       "min_words": 5, "max_words": 5,
-      "placeholder": "Exactly five words" },
+      "placeholder": "Exactly five words",
+      "tv_line": "✨ Someone's best of 2026, in five words: “{answer}” (found by {name})" },
 
     { "id": "birth_month", "category": "Social", "type": "text", "points": 2,
       "prompt": "Find someone born in the same month as you. Who is it?",
-      "placeholder": "Their name" },
+      "placeholder": "Their name",
+      "tv_line": "🎂 {name} found a birthday-month twin: {answer}" },
 
     { "id": "resolution_2027", "category": "Social", "type": "text", "points": 1,
       "prompt": "Find out someone's 2027 resolution and turn it into a hashtag",
       "hint": "One word, no spaces, like #FinallyLearnGuitar",
       "max_words": 1,
       "placeholder": "#YourHashtag",
-      "weights": { "early": 0.5, "mid": 1, "late": 2 } },
+      "weights": { "early": 0.5, "mid": 1, "late": 2 },
+      "tv_line": "🎯 2027 resolution, spotted by {name}: {answer}" },
 
     { "id": "my_talent", "category": "About you", "type": "text", "points": 1,
       "prompt": "What's your weirdest hidden talent?",
@@ -116,19 +121,23 @@
 
     { "id": "qr_fridge", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "plum42",
       "location": "the fridge",
-      "prompt": "Find the secret QR code on the fridge and scan it" },
+      "prompt": "Find the secret QR code on the fridge and scan it",
+      "tv_line": "🔍 {name} found a secret QR code!" },
 
     { "id": "qr_ceiling", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "kiwi17",
       "location": "the ceiling",
-      "prompt": "Find the secret QR code on the ceiling and scan it" },
+      "prompt": "Find the secret QR code on the ceiling and scan it",
+      "tv_line": "🔍 {name} found a secret QR code!" },
 
     { "id": "qr_coffee_table", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "mango88",
       "location": "under the coffee table",
-      "prompt": "Find the secret QR code under the coffee table and scan it" },
+      "prompt": "Find the secret QR code under the coffee table and scan it",
+      "tv_line": "🔍 {name} found a secret QR code!" },
 
     { "id": "qr_bathroom", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "fig53",
       "location": "the bathroom",
-      "prompt": "Find the secret QR code in the bathroom and scan it" },
+      "prompt": "Find the secret QR code in the bathroom and scan it",
+      "tv_line": "🔍 {name} found a secret QR code!" },
 
     { "id": "lego", "category": "Build", "type": "photo", "camera": "environment", "points": 5,
       "prompt": "Build a lego model and upload a photo of it" },
@@ -140,10 +149,12 @@
     { "id": "no_phone", "category": "Challenge", "type": "timer", "minutes": 15, "points": 5,
       "prompt": "Put your phone in the no-phone box for 15 minutes",
       "hint": "Press Start, put the phone in the box, come back later and press Done.",
-      "weights": { "early": 1, "mid": 0.5, "late": 0 } },
+      "weights": { "early": 1, "mid": 0.5, "late": 0 },
+      "tv_line": "📵 {name} survived 15 minutes without a phone!" },
 
     { "id": "venmo_albert", "category": "Challenge", "type": "confirm", "points": 1, "once": true,
-      "prompt": "Send Albert $1 ({albert_handle}). Press Done once it's sent." },
+      "prompt": "Send Albert $1 ({albert_handle}). Press Done once it's sent.",
+      "tv_line": "💸 {name} sent Albert $1. A true patron of the arts." },
 
     { "id": "brightest_light", "category": "Sensors", "type": "light", "camera": "environment", "points": 2,
       "prompt": "Find the brightest light in the house with your camera",
