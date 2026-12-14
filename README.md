@@ -60,8 +60,10 @@ until someone answers that card again. It stays hidden the rest of the time (use
 
 **Who said it?** A `who_said_it` card shows a guest something another guest typed tonight
 and asks who wrote it. `"from"` lists the text cards whose answers it may quote, for example
-`"from": ["crispy", "talent"]`. Pick cards whose answers are fun to read: answers that are
-just someone's name give nothing away and make a dull quote. A right guess earns the card's
+`"from": ["crispy", "my_talent"]`. Only list cards where guests answer about **themselves**
+(the "About you" cards and Crispy's lines). An answer about someone else ("find out
+someone's talent") makes it unclear whether you're guessing the writer or the person they
+asked. A right guess earns the card's
 points, a wrong one earns nothing. The card stays out of the deck until there is an answer to
 quote and at least three guests have joined (so there's a wrong name to offer). It never
 quotes a guest's own answer or shows them the same quote twice.

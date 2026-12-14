@@ -85,8 +85,29 @@
       "placeholder": "Their resolution",
       "weights": { "early": 0.5, "mid": 1, "late": 2 } },
 
+    { "id": "my_talent", "category": "About you", "type": "text", "points": 1,
+      "prompt": "What's your weirdest hidden talent?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "Your talent" },
+
+    { "id": "my_2026", "category": "About you", "type": "text", "points": 1,
+      "prompt": "Your best memory of 2026, in five words or fewer",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "Five words" },
+
+    { "id": "my_midnight_song", "category": "About you", "type": "text", "points": 1,
+      "prompt": "What song should play at midnight?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "Song" },
+
+    { "id": "my_resolution", "category": "About you", "type": "text", "points": 1,
+      "prompt": "What's your 2027 resolution?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "Your resolution",
+      "weights": { "early": 0.5, "mid": 1, "late": 2 } },
+
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
-      "from": ["crispy", "talent", "best_2026", "midnight_song", "resolution_2027"],
+      "from": ["crispy", "my_talent", "my_2026", "my_midnight_song", "my_resolution"],
       "prompt": "Who wrote this answer?",
       "hint": "Another guest typed this tonight. Guess who it was." },
 

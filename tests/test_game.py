@@ -733,8 +733,8 @@ def test_who_said_it_waits_until_there_is_something_to_quote(make_player):
     # Nobody has answered a quotable card yet, so it can't be dealt: the deck
     # starts over instead.
     assert deal_who_said_it(ann) != "who_said_it"
-    bob.give("talent")
-    bob.respond("talent", answer="Can lick his elbow")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Can lick his elbow")
     assert deal_who_said_it(ann) == "who_said_it"
     # Bob is never asked to guess his own answer.
     assert deal_who_said_it(bob) != "who_said_it"
@@ -742,8 +742,8 @@ def test_who_said_it_waits_until_there_is_something_to_quote(make_player):
 
 def test_who_said_it_needs_a_wrong_name_to_offer(make_player):
     ann, bob = make_player("Ann"), make_player("Bob")
-    bob.give("talent")
-    bob.respond("talent", answer="Juggling")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Juggling")
     # Only two guests: the only possible name would be Bob, which is no game.
     assert deal_who_said_it(ann) != "who_said_it"
     make_player("Cat")
@@ -753,22 +753,22 @@ def test_who_said_it_needs_a_wrong_name_to_offer(make_player):
 def test_who_said_it_shows_the_quote_but_not_the_answer(make_player):
     ann, bob = make_player("Ann"), make_player("Bob")
     make_player("Cat")  # a third guest, so there is a wrong name to offer
-    bob.give("midnight_song")
-    bob.respond("midnight_song", answer="Auld Lang Syne")
+    bob.give("my_midnight_song")
+    bob.respond("my_midnight_song", answer="Auld Lang Syne")
     deal_who_said_it(ann)
     card = ann.me()["card"]
     assert card["quote"] == "Auld Lang Syne"
-    assert card["asked"] == "Ask someone what song should play at midnight"
+    assert card["asked"] == "What song should play at midnight?"
     assert sorted(card["choices"]) == ["Bob", "Cat"]  # never Ann herself
     assert "author" not in card and "Bob" not in json.dumps({k: v for k, v in card.items() if k != "choices"})
 
 
 def test_who_said_it_right_and_wrong_guesses(make_player):
     ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
-    bob.give("talent")
-    bob.respond("talent", answer="Juggling")
-    cat.give("talent")
-    cat.respond("talent", answer="Whistling")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Juggling")
+    cat.give("my_talent")
+    cat.respond("my_talent", answer="Whistling")
 
     deal_who_said_it(ann)
     card = ann.me()["card"]
@@ -794,8 +794,8 @@ def test_who_said_it_right_and_wrong_guesses(make_player):
 def test_who_said_it_needs_a_real_choice(make_player, answer):
     ann, bob = make_player("Ann"), make_player("Bob")
     make_player("Cat")  # a third guest, so there is a wrong name to offer
-    bob.give("talent")
-    bob.respond("talent", answer="Juggling")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Juggling")
     deal_who_said_it(ann)
     assert ann.respond("who_said_it", answer=answer).status_code == 400
 
@@ -804,11 +804,25 @@ def test_who_said_it_never_offers_the_same_name_twice(make_player):
     ann, bob = make_player("Ann"), make_player("Bob")
     make_player("bob")  # a second Bob would make two identical buttons
     make_player("Dee")
-    bob.give("talent")
-    bob.respond("talent", answer="Juggling")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Juggling")
     deal_who_said_it(ann)
     names = [n.lower() for n in ann.me()["card"]["choices"]]
     assert len(names) == len(set(names)) and "bob" in names
+
+
+def test_who_said_it_only_quotes_answers_about_yourself(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    # "Find out someone's talent" is about another guest, so it's never quoted:
+    # it would be unclear whether to guess the writer or the person asked.
+    bob.give("talent")
+    bob.respond("talent", answer="Ann can juggle")
+    assert deal_who_said_it(ann) != "who_said_it"
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Can juggle")
+    assert deal_who_said_it(ann) == "who_said_it"
+    assert ann.me()["card"]["quote"] == "Can juggle"
 
 
 # ---------------------------------------------------------------- age + "guess the average age"
