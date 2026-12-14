@@ -107,6 +107,13 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 - **Poll log**: every poll from tonight with its top answer. **Show on TV** brings a poll's
   final results back (no new answers) and keeps them up until you press Clear from TV.
 - **Photos**: tap one to hide or show it on the TV.
+- **Players**: the ✕ next to a name removes that player (say, a prank name from someone who
+  found the link). Their name leaves the scoreboard and TV feed, their photos are hidden, and
+  their phone goes back to the join screen. They're kept in `state.json`, not deleted.
+  Untick **New players can join** to stop anyone else joining.
+- **Red warning at the top**: the server couldn't save the game (usually a full disk), or
+  the save file was damaged and the game came back from `state.backup.json`. The game keeps
+  running either way; fix the disk before restarting the server.
 - **All prompts** (link at the top, or `/prompts?key=...`): every card with its points, settings,
   secret codes, time-of-night weights, and how often it has been dealt, done and skipped tonight.
 - **Past games** (link at the top, or `/archive?key=...`): every earlier game with its final
@@ -167,5 +174,7 @@ See [DEVELOPMENT.md](DEVELOPMENT.md). The short version:
 - `cards.json`: your tasks and settings
 - `pages/play.html`: phone page; `pages/tv.html`: TV page; `pages/host.html`: host page;
   `pages/prompts.html` and `pages/archive.html`: the host's All prompts and Past games pages
-- `state.json` and `uploads/`: the game in progress, created while running
+- `state.json` and `uploads/`: the game in progress, created while running.
+  `state.backup.json` is a copy from up to a minute earlier. A save file that can't be read
+  is renamed `state.json.broken-<time>` (kept, never deleted) and the backup is used.
 - `archive/`: past games, one dated folder each (see Past games)

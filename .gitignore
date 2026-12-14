@@ -1,6 +1,8 @@
 # created while the game runs; never commit a real party's data
 state.json
 state.json.tmp
+state.backup.json
+state*.broken-*
 uploads/
 archive/
 
