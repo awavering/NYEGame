@@ -382,6 +382,13 @@ def pick_card(pid, first=False):
             if quote:
                 quotes[c["id"]] = quote
     pool = [c for c in pool if c["type"] != "who_said_it" or c["id"] in quotes]
+    # A "guess the average" card waits until enough guests have answered the
+    # card it averages (e.g. 10 ages), so the average means something.
+    pool = [
+        c
+        for c in pool
+        if c.get("grade") != "average_answer" or average_answer(c["of"])[1] >= c.get("min_answers", 10)
+    ]
     unseen = [c for c in pool if c["id"] not in p["seen"]]
     if not unseen:  # they have seen everything: start over...
         # ...except "once" cards they already did (like "Send Albert $1"),
@@ -419,6 +426,24 @@ def pick_card(pid, first=False):
     p["current"] = {"card_id": card["id"], "assigned_at": time.time(), "started_at": None, "extra": extra}
     state["assigned"][card["id"]] = state["assigned"].get(card["id"], 0) + 1
     return p["current"]
+
+
+def average_answer(card_id):
+    """Average of everyone's answers to a number card, e.g. the "age" card.
+    Returns (average, how many guests answered); (None, 0) if nobody has.
+
+    Each guest counts once: if somebody answered twice, only their latest
+    answer is used. Used by "guess the average" cards (grade "average_answer")."""
+    latest = {}
+    for h in state["history"]:
+        if h["card_id"] == card_id and h["result"] == "done" and h["pid"] in state["players"]:
+            try:
+                latest[h["pid"]] = float(h["answer"])
+            except (TypeError, ValueError):
+                continue
+    if not latest:
+        return None, 0
+    return sum(latest.values()) / len(latest), len(latest)
 
 
 def who_said_it_quote(pid, card):
@@ -497,6 +522,7 @@ def public_card(p):
         "placeholder": card.get("placeholder", ""),
         "camera": card.get("camera", "environment"),
         "minutes": card.get("minutes"),
+        "range": card.get("range"),  # [lowest, highest] for some number cards
         "started_at": cur.get("started_at"),
     }
     if card["type"] == "timer" and cur.get("started_at"):
@@ -879,6 +905,12 @@ def api_respond():
                 value = float(answer)
             except ValueError:
                 return jsonify({"error": "That needs to be a number."}), 400
+            if "range" in card:
+                # e.g. [1, 120] on the age card, so a joke answer of 999
+                # can't wreck the average everyone else is guessing.
+                low, high = card["range"]
+                if not low <= value <= high:
+                    return jsonify({"error": f"Pick a number from {low:g} to {high:g}."}), 400
             if card.get("grade") == "minutes_to_midnight":
                 actual = hours_to_midnight() * 60
                 diff = abs(value - actual)
@@ -891,6 +923,15 @@ def api_respond():
                 note = f"The scoreboard says {actual}."
                 if diff <= 2:
                     bonus, note = 1, note + " Close enough, +1!"
+            elif card.get("grade") == "average_answer":
+                actual, count = average_answer(card["of"])
+                if actual is None:  # only if answers vanished since dealing; just accept it
+                    note = "Thanks!"
+                else:
+                    diff = abs(value - actual)
+                    note = f"The real average is {actual:.1f} ({count} guests answered). You were off by {diff:.1f}."
+                    if diff <= 2:
+                        bonus, note = 2, note + " Bonus +2!"
             elif t == "gforce":
                 note = f"{value:.2f} g recorded!"
 

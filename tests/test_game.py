@@ -406,8 +406,15 @@ def test_whole_deck_gets_dealt(make_player):
 
 def test_player_sees_every_card_before_a_repeat(make_player):
     ann = make_player()
-    # "Who said it?" cards need other guests' answers, so a lone guest never gets them.
-    deck = len([c for c in game.load_cards()["cards"] if c["type"] != "who_said_it"])
+    # "Who said it?" and "guess the average" cards need other guests' answers,
+    # so a lone guest never gets them.
+    deck = len(
+        [
+            c
+            for c in game.load_cards()["cards"]
+            if c["type"] != "who_said_it" and c.get("grade") != "average_answer"
+        ]
+    )
     seen = []
     for _ in range(deck):
         card_id = ann.me()["card"]["id"]
@@ -802,6 +809,88 @@ def test_who_said_it_never_offers_the_same_name_twice(make_player):
     deal_who_said_it(ann)
     names = [n.lower() for n in ann.me()["card"]["choices"]]
     assert len(names) == len(set(names)) and "bob" in names
+
+
+# ---------------------------------------------------------------- age + "guess the average age"
+
+
+def deal_only(player, card_id):
+    """Deal the player's next card the real way, with every other card already
+    seen, so card_id is the only card left (if it can be dealt yet)."""
+    with game.lock:
+        p = game.state["players"][player.pid]
+        p["seen"] = {c["id"]: "done" for c in game.load_cards()["cards"] if c["id"] != card_id}
+        return game.pick_card(player.pid)["card_id"]
+
+
+def answer_ages(make_player, ages):
+    players = []
+    for i, age in enumerate(ages):
+        guest = make_player(f"Guest{i}")
+        guest.give("age")
+        assert guest.respond("age", answer=str(age)).status_code == 200
+        players.append(guest)
+    return players
+
+
+@pytest.mark.parametrize("age, ok", [("34", True), ("1", True), ("120", True), ("0", False), ("999", False)])
+def test_age_must_be_believable(make_player, age, ok):
+    ann = make_player("Ann")
+    ann.give("age")
+    r = ann.respond("age", answer=age)
+    assert (r.status_code == 200) is ok
+    if not ok:
+        assert r.get_json()["error"] == "Pick a number from 1 to 120."
+
+
+def test_age_card_sends_its_range_to_the_phone(make_player):
+    ann = make_player("Ann")
+    ann.give("age")
+    assert ann.me()["card"]["range"] == [1, 120]
+
+
+def test_average_age_card_waits_for_ten_ages(make_player):
+    answer_ages(make_player, [30] * 9)
+    ann = make_player("Ann")
+    assert deal_only(ann, "avg_age") != "avg_age"
+    answer_ages(make_player, [30])  # the 10th answer unlocks it
+    assert deal_only(ann, "avg_age") == "avg_age"
+
+
+def test_average_age_guess_is_graded(make_player):
+    answer_ages(make_player, [20, 22, 24, 26, 28, 30, 32, 34, 36, 38])  # average 29
+    ann, bob = make_player("Ann"), make_player("Bob")
+
+    deal_only(ann, "avg_age")
+    r = ann.respond("avg_age", answer="30").get_json()
+    assert r["points_earned"] == 3  # 1 for the card + 2 for being within 2 years
+    assert r["note"] == "The real average is 29.0 (10 guests answered). You were off by 1.0. Bonus +2!"
+
+    deal_only(bob, "avg_age")
+    r = bob.respond("avg_age", answer="45").get_json()
+    assert r["points_earned"] == 1
+    assert "off by 16.0" in r["note"] and "Bonus" not in r["note"]
+
+
+def test_each_guest_counts_once_in_the_average(make_player):
+    ann, bob = answer_ages(make_player, [20, 40])
+    ann.give("age")
+    ann.respond("age", answer="30")  # Ann changes her answer: only the latest counts
+    with game.lock:
+        assert game.average_answer("age") == (35.0, 2)
+
+
+def test_age_is_only_asked_once(make_player):
+    (ann,) = answer_ages(make_player, [30])
+    with game.lock:
+        game.state["players"][ann.pid]["seen"] = {"age": "done"}
+    seen = set()
+    for _ in range(80):
+        with game.lock:
+            seen.add(game.pick_card(ann.pid)["card_id"])
+            p = game.state["players"][ann.pid]
+            p["seen"][p["current"]["card_id"]] = "done"
+    assert "age" not in seen
 
 
 # ---------------------------------------------------------------- prompts page

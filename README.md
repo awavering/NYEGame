@@ -66,6 +66,16 @@ points, a wrong one earns nothing. The card stays out of the deck until there is
 quote and at least three guests have joined (so there's a wrong name to offer). It never
 quotes a guest's own answer or shows them the same quote twice.
 
+**Number limits:** `"range": [1, 120]` on a number card refuses answers outside that range
+("Pick a number from 1 to 120."). Used on the age card so a joke answer can't skew the average.
+
+**Guess the average:** `"grade": "average_answer", "of": "age"` on a number card grades the
+guess against the average of everyone's answers to the `age` card, and shows the real
+average. Within 2 earns a +2 bonus. The card stays out of the deck until `"min_answers"`
+guests (default 10) have answered the card it averages. Each guest counts once, using their
+latest answer. Note: individual answers, ages included, still appear in the host page's
+"Recent answers" and in the archive.
+
 **Settings** at the top of `cards.json`: party name, the `albert_handle` shown in the
 "Send Albert $1" card, `approve_photos` (true = photos stay off the TV until you
 approve them in the host page), `tv_photo_limit` (how many photos bounce on the TV at
