@@ -62,6 +62,8 @@ ASSETS = os.path.join(PAGES, "assets")  # pictures (sprites) the pages can show
 DATA_DIR = os.environ.get("GAME_DATA_DIR", BASE)
 UPLOADS = os.path.join(DATA_DIR, "uploads")
 STATE_FILE = os.path.join(DATA_DIR, "state.json")
+# A copy of the save from up to a minute ago, in case state.json gets damaged.
+BACKUP_FILE = os.path.join(DATA_DIR, "state.backup.json")
 # Finished games are kept here, one dated folder each (see archive_game()).
 ARCHIVE = os.path.join(DATA_DIR, "archive")
 CARDS_FILE = os.environ.get("CARDS_FILE", os.path.join(BASE, "cards.json"))
@@ -113,6 +115,18 @@ ICONS = [
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 lock = threading.RLock()
+
+# Photo upload limits. A phone photo is a few MB; anything over this is
+# refused before it is even read (Flask answers 413, see too_big()).
+MAX_UPLOAD_MB = 20
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+# A small file can unpack into a gigantic picture (a 20 KB PNG can need 1 GB
+# of memory), so we also check the picture's size before unpacking it.
+# JPEGs (normal phone photos) are unpacked at reduced size, which is cheap,
+# so they may be bigger; other formats are unpacked in full.
+MAX_JPEG_PIXELS = 60_000_000  # 60 megapixels: bigger than any phone camera
+MAX_OTHER_PIXELS = 20_000_000  # screenshots and drawings are far smaller
+Image.MAX_IMAGE_PIXELS = MAX_JPEG_PIXELS  # Pillow's own safety net
 
 
 # --------------------------------------------------------------------------
@@ -179,28 +193,73 @@ def fresh_state():
         "flash": None,
         "finale": False,  # False, "midnight" (Happy New Year) or "thanks" (host ended early)
         "midnight_done": False,  # the automatic midnight finale has happened
-        "mascot_line": None,  # latest caption for the TV mascot: {text, name, t}
+        "mascot_line": None,  # latest caption for the TV mascot: {text, name, pid, t}
+        # Players the host removed (e.g. a prankster). Kept, not deleted, so a
+        # mistake can be looked up in state.json and the archive.
+        "removed_players": {},
+        "joining_closed": False,  # the host stopped new players from joining
     }
 
 
+# Shown on the host page when something went wrong with the save file, so
+# the host hears about it during the party instead of afterwards.
+save_problem = None
+last_backup = 0.0  # when save() last copied state.json to BACKUP_FILE
+
+
 def load_state():
-    if os.path.exists(STATE_FILE):
+    """Read the saved game (state.json), or start a new one if there is none.
+
+    If state.json can't be read (cut off by a full disk, a bad copy, a typo
+    from editing it by hand), it is renamed to state.json.broken-<time>
+    rather than overwritten, and the backup copy is used instead. Starting
+    empty and saving over it would lose everyone's scores for good."""
+    global save_problem
+    for path in (STATE_FILE, BACKUP_FILE):
+        if not os.path.exists(path):
+            continue
         try:
-            with open(STATE_FILE, encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 s = json.load(f)
             base = fresh_state()
             base.update(s)
+            if path == BACKUP_FILE:
+                save_problem = "The save file was damaged, so the game was restored from the backup (up to a minute old)."
+                print("WARNING: " + save_problem, file=sys.stderr)
             return base
-        except Exception:
-            pass
+        except Exception as e:
+            broken = f"{path}.broken-{int(time.time())}"
+            os.replace(path, broken)
+            print(f"WARNING: could not read {path} ({e}). Kept it as {broken}.", file=sys.stderr)
     return fresh_state()
 
 
 def save():
-    tmp = STATE_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f)
-    os.replace(tmp, STATE_FILE)
+    """Write the game to state.json. Call while holding lock.
+
+    Writes to a temporary file first and then swaps it in, so a crash
+    mid-write never leaves a half-written state.json. About once a minute the
+    previous good save is copied to state.backup.json first.
+
+    If saving fails (disk full, out of quota), the game keeps running from
+    memory and the host page shows a warning, rather than every guest's
+    phone getting an error."""
+    global save_problem, last_backup
+    try:
+        if os.path.exists(STATE_FILE) and time.time() - last_backup > 60:
+            shutil.copyfile(STATE_FILE, BACKUP_FILE)
+            last_backup = time.time()
+        tmp = STATE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        os.replace(tmp, STATE_FILE)
+        if save_problem and save_problem.startswith("Saving failed"):
+            save_problem = None  # it works again
+    except OSError as e:
+        save_problem = (
+            f"Saving failed ({e}). The game is still running, but a restart now would lose progress."
+        )
+        print("WARNING: " + save_problem, file=sys.stderr)
 
 
 state = load_state()
@@ -798,6 +857,8 @@ def api_join():
     if not name:
         return jsonify({"error": "Please enter a name"}), 400
     with lock:
+        if state["joining_closed"]:
+            return jsonify({"error": "The game isn't taking new players right now. Ask the host."}), 403
         pid = uuid.uuid4().hex[:10]
         state["players"][pid] = {
             "name": name,
@@ -968,7 +1029,7 @@ def api_respond():
         if card.get("mascot_caption"):
             # This card writes the mascot's line: the TV shows it in a speech bubble
             # for MASCOT_LINE_SECONDS, or until the next guest answers this card.
-            state["mascot_line"] = {"text": answer, "name": p["name"], "t": time.time()}
+            state["mascot_line"] = {"text": answer, "name": p["name"], "pid": pid, "t": time.time()}
             note = "Look at the TV!"
         return jsonify(finish(pid, card, "done", answer=answer, bonus=bonus, note=note))
 
@@ -996,12 +1057,19 @@ def api_photo():
         p, cur, card = current_card_or_400(pid, card_id)
         if card["type"] not in ("photo", "draw", "light"):
             return jsonify({"error": "This card does not take a photo."}), 400
-        try:
-            img = Image.open(upload.stream)
-            img = ImageOps.exif_transpose(img).convert("RGB")
-            img.thumbnail((900, 900))
-        except Exception:
-            return jsonify({"error": "Could not read that image. Try another."}), 400
+
+    # Unpack and shrink the photo *without* holding the lock. It takes a
+    # moment, and holding the lock would freeze every other phone and the TV.
+    try:
+        img = shrink_photo(upload.stream)
+    except PhotoTooBig:
+        return jsonify({"error": "That picture is too large. Try a normal photo."}), 400
+    except Exception:
+        return jsonify({"error": "Could not read that image. Try another."}), 400
+
+    with lock:
+        # Check again: they might have skipped or finished the card meanwhile.
+        p, cur, card = current_card_or_400(pid, card_id)
         photo_id = uuid.uuid4().hex[:10]
         img.save(os.path.join(UPLOADS, photo_id + ".jpg"), "JPEG", quality=82)
         state["photos"].append(
@@ -1017,6 +1085,31 @@ def api_photo():
             }
         )
         return jsonify(finish(pid, card, "done", answer=answer, photo_id=photo_id))
+
+
+class PhotoTooBig(Exception):
+    pass
+
+
+def shrink_photo(stream):
+    """Read an uploaded picture and return it shrunk to fit 900x900, upright.
+
+    Image.open() only reads the file's header, so we learn the picture's
+    size before unpacking any pixels, and refuse giant ones (PhotoTooBig)."""
+    try:
+        img = Image.open(stream)
+    except Image.DecompressionBombError:  # Pillow's own check caught a really huge one
+        raise PhotoTooBig() from None
+    width, height = img.size
+    limit = MAX_JPEG_PIXELS if img.format == "JPEG" else MAX_OTHER_PIXELS
+    if width * height > limit:
+        raise PhotoTooBig()
+    # For JPEGs, unpack at roughly 1800px instead of full size: several times
+    # faster and lighter, and we shrink to 900px anyway.
+    img.draft("RGB", (1800, 1800))
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    img.thumbnail((900, 900))
+    return img
 
 
 @app.post("/api/secret")
@@ -1221,7 +1314,7 @@ def api_tv():
 
         best_g = None
         for h in hist:
-            if h["card_id"] == "gforce" and h["result"] == "done":
+            if h["card_id"] == "gforce" and h["result"] == "done" and h["pid"] in state["players"]:
                 try:
                     g = float(h["answer"])
                 except (TypeError, ValueError):
@@ -1250,7 +1343,9 @@ def api_tv():
             }
 
         feed = []
-        for h in hist[-10:][::-1]:
+        # Skip anything by players the host removed, so a prank name leaves the TV.
+        current = [h for h in hist if h["pid"] in state["players"]]
+        for h in current[-10:][::-1]:
             feed.append(
                 {"name": h["name"], "result": h["result"], "prompt": h["prompt"], "points": h["points"]}
             )
@@ -1299,6 +1394,8 @@ def host_data():
         return jsonify(
             {
                 "players": [{"pid": pid, "name": p["name"], "points": p["points"]} for pid, p in players],
+                "joining_open": not state["joining_closed"],
+                "save_problem": save_problem,
                 "photos": [
                     {
                         "id": ph["id"],
@@ -1593,11 +1690,66 @@ def host_photo():
     return jsonify({"ok": True})
 
 
+@app.post("/api/host/player/remove")
+def host_remove_player():
+    """Take a player out of the game (e.g. someone joined with a rude name).
+
+    Their record moves to state["removed_players"] rather than being deleted,
+    their photos are hidden (the host can show them again), and their name
+    drops off the scoreboard, the TV feed and the current poll. Their phone
+    goes back to the join screen. Close joining too if they might come back."""
+    check_host()
+    pid = (request.get_json(silent=True) or {}).get("pid")
+    with lock:
+        p = state["players"].pop(pid, None)
+        if not p:
+            return jsonify({"error": "No such player."}), 404
+        p["removed_at"] = time.time()
+        state["removed_players"][pid] = p
+        for ph in state["photos"]:
+            if ph["pid"] == pid:
+                ph["status"] = "hidden"
+        if state["poll"]:
+            state["poll"]["answers"].pop(pid, None)
+        if (state["mascot_line"] or {}).get("pid") == pid:
+            state["mascot_line"] = None
+        save()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/host/joining")
+def host_joining():
+    """Open or close the game to new players: {"open": false} closes it."""
+    check_host()
+    open_ = bool((request.get_json(silent=True) or {}).get("open"))
+    with lock:
+        state["joining_closed"] = not open_
+        save()
+    return jsonify({"ok": True, "open": open_})
+
+
 @app.post("/api/host/reset")
 def host_reset():
     check_host()
     # Nothing is deleted: the old game moves into the archive folder first.
     return jsonify({"ok": True, "archive": reset_game()})
+
+
+@app.errorhandler(413)
+def too_big(e):
+    # MAX_CONTENT_LENGTH was exceeded: the upload is refused before it is read.
+    if request.path.startswith("/api/"):
+        return jsonify({"error": f"That photo is too big (over {MAX_UPLOAD_MB} MB). Try a smaller one."}), 413
+    return e
+
+
+@app.errorhandler(500)
+def server_error(e):
+    # A bug crashed this request. The phone shows a short message instead of
+    # trying to read an HTML error page (the details are in the server log).
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Something went wrong on our end. Try again."}), 500
+    return e
 
 
 @app.errorhandler(400)

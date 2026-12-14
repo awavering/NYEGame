@@ -44,6 +44,11 @@
   .words.over { color:var(--bad); }
   .claim { display:flex; gap:var(--s2); align-items:center; color:var(--ink); font-size:16px; }
   .claim input { width:22px; height:22px; }
+  /* Hidden on screen but still read by screen readers */
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  /* The card title gets focus when a new card arrives (so screen readers read it);
+     it isn't clickable, so no focus ring is needed. */
+  #cardtitle:focus { outline:none; }
   .toast { position:fixed; left:50%; top:var(--s4); transform:translateX(-50%); background:var(--good); color:#06281b; font-weight:800; padding:var(--s3) var(--s4); border-radius:12px; z-index:50; max-width:90%; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,.4); }
   canvas#pad { display:block; width:100%; aspect-ratio:1/1; background:#fff; border-radius:12px; touch-action:none; }
   video#cam { display:block; width:100%; border-radius:12px; background:#000; }
@@ -59,7 +64,9 @@
 </style>
 </head>
 <body>
-<div id="app"></div>
+<main id="app"></main>
+<!-- Invisible, but screen readers read out whatever is put in here (points, "Found it!"). -->
+<div id="announce" class="sr-only" aria-live="polite"></div>
 <div id="modal"></div>
 
 <script>
@@ -89,7 +96,13 @@ const post = (path, body) => api(path, { method:'POST', headers:{'Content-Type':
 function toast(text) {
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = text;
+  t.setAttribute('aria-hidden', 'true');   // read out via #announce instead (below)
   document.body.appendChild(t);
+  // Screen readers announce changes to #announce. Clearing it first makes the
+  // same message ("+1 points") get read again if it repeats.
+  const a = $('#announce');
+  a.textContent = '';
+  setTimeout(() => { a.textContent = text; }, 50);
   setTimeout(() => t.remove(), 2800);
 }
 function setMsg(text) { const m = $('#msg'); if (m) m.textContent = text || ''; }
@@ -106,7 +119,7 @@ async function showJoin() {
         <input type="text" id="name" maxlength="20" placeholder="Your name" autocomplete="off" enterkeyhint="go">
         <button class="big" id="join">Let's go</button>
       </form>
-      <div class="msg" id="msg"></div>
+      <div class="msg" id="msg" role="alert"></div>
     </div>`;
   // A <form> means the keyboard's Enter / Go key submits too, not just the button.
   onSubmit('#joinform', async () => {
@@ -228,10 +241,10 @@ function drawCard() {
   wrap.innerHTML = `<div class="card">
     <div class="cat">${esc(c.category)} · ${c.points} pt${c.points > 1 ? 's' : ''}</div>
     ${c.image ? `<img class="sprite" src="${esc(c.image)}" alt="">` : ''}
-    <h2>${esc(c.prompt)}</h2>
+    <h2 id="cardtitle" tabindex="-1">${esc(c.prompt)}</h2>
     ${c.hint ? `<p class="hint">${esc(c.hint)}</p>` : ''}
     <div id="body"></div>
-    <div class="msg" id="msg"></div>
+    <div class="msg" id="msg" role="alert"></div>
     <button class="skip" id="skip">Skip this one</button>
   </div>`;
   // Pixel-art pictures are drawn at a whole-number multiple of their real size so they stay sharp.
@@ -243,6 +256,9 @@ function drawCard() {
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
      secret_qr: cardSecret, timer: cardTimer, gforce: cardGforce, light: cardLight,
      who_said_it: cardWhoSaidIt }[c.type] || cardConfirm)(c, body);
+  // Move focus to the new card's title, so a screen reader reads the new task
+  // instead of staying on the button that was just pressed (which is gone).
+  $('#cardtitle').focus({ preventScroll: true });
 }
 
 async function respond(action, answer, extra = {}) {

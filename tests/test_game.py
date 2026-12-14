@@ -1,6 +1,8 @@
 """The game rules, exercised through the real HTTP API."""
 
+import io
 import json
+import os
 import random
 from collections import Counter
 from pathlib import Path
@@ -1041,3 +1043,173 @@ def test_polls_that_fell_off_the_poll_log_are_still_in_the_archive(client, make_
         ("Q2", "q2"),
         ("Q3", "q3"),
     ]
+
+
+# ---------------------------------------------------------------- upload limits
+
+
+def png_bytes(width, height):
+    """A black PNG: tiny as a file, however many pixels it has."""
+    img = Image.new("1", (width, height))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+# 13000x13000 is caught by Pillow's own check; 6000x6000 (36 MP) only by ours.
+@pytest.mark.parametrize("side", [13000, 6000])
+def test_tiny_file_that_unpacks_into_a_giant_picture_is_refused(make_player, side):
+    ann = make_player("Ann")
+    ann.give("lego")
+    data = png_bytes(side, side)  # a few KB, but up to 169 megapixels (about 1 GB unpacked)
+    assert len(data) < 100_000
+    r = ann.upload("lego", data)
+    assert r.status_code == 400 and r.get_json()["error"] == "That picture is too large. Try a normal photo."
+    assert ann.me()["card"]["id"] == "lego"  # still their card; nothing was saved
+
+
+def test_upload_over_the_size_limit_is_refused_before_reading(make_player):
+    ann = make_player("Ann")
+    ann.give("lego")
+    r = ann.upload("lego", b"x" * (game.MAX_UPLOAD_MB * 1024 * 1024 + 1))
+    assert r.status_code == 413 and "too big" in r.get_json()["error"]
+
+
+def test_big_phone_photo_still_works(make_player):
+    ann = make_player("Ann")
+    ann.give("lego")
+    buf = io.BytesIO()
+    Image.new("RGB", (6000, 4000), (200, 50, 50)).save(buf, "JPEG")  # 24 MP, like a new phone
+    r = ann.upload("lego", buf.getvalue())
+    assert r.status_code == 200
+    with game.lock:
+        saved = game.state["photos"][-1]["file"]
+    assert max(Image.open(os.path.join(game.UPLOADS, saved)).size) == 900
+
+
+def test_photo_for_a_card_that_changed_meanwhile_is_refused(make_player, monkeypatch):
+    ann = make_player("Ann")
+    ann.give("lego")
+    real = game.shrink_photo
+
+    def slow_shrink(stream):
+        # While the photo is being processed (outside the lock), the card changes.
+        ann.give("intro")
+        return real(stream)
+
+    monkeypatch.setattr(game, "shrink_photo", slow_shrink)
+    r = ann.upload("lego")
+    assert r.status_code == 400 and "changed" in r.get_json()["error"]
+    with game.lock:
+        assert game.state["photos"] == []
+
+
+# ---------------------------------------------------------------- host: remove player, close joining
+
+
+def test_host_can_remove_a_player(client, host, make_player):
+    ann, troll = make_player("Ann"), make_player("RudeName")
+    troll.give("lego")
+    troll.upload("lego")
+    troll.give("crispy")
+    troll.respond("crispy", answer="something rude")
+    assert "RudeName" in json.dumps(client.get("/api/tv").get_json())
+
+    r = client.post("/api/host/player/remove", json={"pid": troll.pid}, headers=host)
+    assert r.get_json()["ok"]
+    tv = json.dumps(client.get("/api/tv").get_json())
+    assert "RudeName" not in tv and "something rude" not in tv  # scoreboard, feed, photos, mascot
+    assert client.get("/api/me", query_string={"pid": troll.pid}).status_code == 404  # back to join screen
+    with game.lock:
+        assert game.state["removed_players"][troll.pid]["name"] == "RudeName"  # kept, not deleted
+        assert game.state["photos"][0]["status"] == "hidden"
+    assert ann.me()["card"]  # everyone else carries on
+
+
+def test_removing_needs_the_host_key(client, make_player):
+    ann = make_player("Ann")
+    assert client.post("/api/host/player/remove", json={"pid": ann.pid}).status_code == 403
+    assert (
+        client.post(
+            "/api/host/player/remove", json={"pid": "nobody"}, headers={"X-Host-Key": game.HOST_KEY}
+        ).status_code
+        == 404
+    )
+
+
+def test_host_can_close_and_reopen_joining(client, host, make_player):
+    make_player("Ann")
+    client.post("/api/host/joining", json={"open": False}, headers=host)
+    assert client.get("/api/host/data", headers=host).get_json()["joining_open"] is False
+    r = client.post("/api/join", json={"name": "Late"})
+    assert r.status_code == 403 and "isn't taking new players" in r.get_json()["error"]
+    client.post("/api/host/joining", json={"open": True}, headers=host)
+    assert client.post("/api/join", json={"name": "Late"}).status_code == 200
+    assert client.post("/api/host/joining", json={"open": False}).status_code == 403  # host only
+
+
+# ---------------------------------------------------------------- save file safety
+
+
+@pytest.fixture
+def save_files(tmp_path, monkeypatch):
+    """Point the save file and its backup at a fresh folder for this test."""
+    monkeypatch.setattr(game, "STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.setattr(game, "BACKUP_FILE", str(tmp_path / "state.backup.json"))
+    monkeypatch.setattr(game, "save_problem", None)
+    monkeypatch.setattr(game, "last_backup", 0.0)
+    return tmp_path
+
+
+def test_damaged_save_file_is_kept_and_the_backup_is_used(save_files, make_player):
+    make_player("Ann")
+    with game.lock:
+        game.save()  # first save: no state.json to back up yet
+        game.save()  # second save copies the first to state.backup.json
+    assert (save_files / "state.backup.json").exists()
+    (save_files / "state.json").write_text('{"players": {"abc": {"na')  # cut off half-way
+
+    loaded = game.load_state()
+    assert [p["name"] for p in loaded["players"].values()] == ["Ann"]
+    assert "restored from the backup" in game.save_problem
+    broken = list(save_files.glob("state.json.broken-*"))
+    assert len(broken) == 1 and broken[0].read_text().startswith('{"players"')  # never thrown away
+
+
+def test_damaged_save_file_with_no_backup_starts_fresh_but_keeps_the_file(save_files):
+    (save_files / "state.json").write_text("not json at all")
+    assert game.load_state()["players"] == {}
+    assert len(list(save_files.glob("state.json.broken-*"))) == 1
+
+
+def test_failed_save_warns_the_host_and_the_game_keeps_going(
+    save_files, client, host, make_player, monkeypatch
+):
+    ann = make_player("Ann")
+
+    def disk_full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(game.os, "replace", disk_full)
+    ann.give("intro")
+    assert ann.respond("intro", answer="We both like tea").status_code == 200  # the guest never notices
+    problem = client.get("/api/host/data", headers=host).get_json()["save_problem"]
+    assert problem.startswith("Saving failed") and "No space left" in problem
+
+    monkeypatch.undo()  # disk has space again...
+    monkeypatch.setattr(game, "STATE_FILE", str(save_files / "state.json"))
+    monkeypatch.setattr(game, "BACKUP_FILE", str(save_files / "state.backup.json"))
+    with game.lock:
+        game.save()
+    assert client.get("/api/host/data", headers=host).get_json()["save_problem"] is None  # ...warning clears
+
+
+def test_crash_gives_phones_a_readable_message(make_player, monkeypatch):
+    ann = make_player("Ann")
+    monkeypatch.setattr(game, "public_card", lambda p: 1 / 0)
+    game.app.config["PROPAGATE_EXCEPTIONS"] = False
+    try:
+        r = ann.client.get("/api/me", query_string={"pid": ann.pid})
+    finally:
+        game.app.config["PROPAGATE_EXCEPTIONS"] = None
+    assert r.status_code == 500 and r.get_json()["error"] == "Something went wrong on our end. Try again."

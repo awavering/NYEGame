@@ -22,16 +22,18 @@
 </style>
 </head>
 <body>
+<main>
 <div class="row" style="justify-content:space-between"><h1>Host controls</h1><span><a id="archivelinktop" style="color:#ffcc33">Past games →</a> &nbsp; <a id="promptslinktop" style="color:#ffcc33">All prompts →</a></span></div>
+<div id="saveproblem" role="alert" style="background:#ff6b81;color:#1a0a0e;font-weight:800;border-radius:8px;padding:8px 12px;margin:8px 0" hidden></div>
 <div class="dim-t" id="status"></div><div class="msg" id="msg"></div>
 
 <section>
   <h2>Ask everyone (poll)</h2>
   <div class="row" id="presets"></div>
   <div class="row">
-    <input id="q" placeholder="Custom question" style="flex:1;min-width:220px">
-    <select id="kind"><option value="text">Text</option><option value="number">Number</option><option value="choice">Choice</option></select>
-    <input id="opts" placeholder="Options, comma separated (choice only)">
+    <input id="q" placeholder="Custom question" aria-label="Custom question" style="flex:1;min-width:220px">
+    <select id="kind" aria-label="Answer type"><option value="text">Text</option><option value="number">Number</option><option value="choice">Choice</option></select>
+    <input id="opts" placeholder="Options, comma separated (choice only)" aria-label="Options, comma separated (choice only)">
     <button id="launch">Launch</button>
   </div>
   <div class="row"><span id="pollstate" class="dim-t"></span><button class="dim" id="closepoll">Close poll</button><button class="dim" id="clearpoll">Clear from TV</button></div>
@@ -46,8 +48,8 @@
     <span class="dim-t" id="iconstate"></span>
   </div>
   <div class="row">
-    <input id="fsec" type="number" value="15" min="10" style="width:80px"> sec
-    <input id="fbonus" type="number" value="3" style="width:60px"> pts
+    <label><input id="fsec" type="number" value="15" min="10" style="width:80px"> sec</label>
+    <label><input id="fbonus" type="number" value="3" style="width:60px"> pts</label>
     <button id="flash">Flash QR on TV</button>
   </div>
   <div class="row"><span class="dim-t">The midnight countdown and finale start by themselves at midnight.</span></div>
@@ -65,7 +67,12 @@
 </section>
 
 <section>
-  <h2>Players</h2><div id="players"></div>
+  <h2>Players</h2>
+  <div class="row">
+    <label class="dim-t"><input type="checkbox" id="joining"> New players can join</label>
+    <span class="dim-t">Untick to stop anyone else joining (say, someone outside the party found the link).</span>
+  </div>
+  <div id="players"></div>
 </section>
 
 <section>
@@ -80,6 +87,7 @@
   <div class="row"><button class="red" id="reset">Start a new game (this one is saved)</button></div>
 </section>
 
+</main>
 <script>
 const key = new URLSearchParams(location.search).get('key') || '';
 const $ = (s) => document.querySelector(s);
@@ -121,7 +129,17 @@ async function load() {
   $('#photos').innerHTML = d.photos.map(p => `<div class="ph ${p.status}" data-id="${p.id}" data-s="${p.status}"><img src="${p.url}"><div><b>${esc(p.name)}</b> · ${p.status}</div></div>`).join('') || '<span class="dim-t">No photos yet</span>';
   document.querySelectorAll('.ph').forEach(el => el.onclick = () => call('/api/host/photo', { id: el.dataset.id, status: el.dataset.s === 'visible' ? 'hidden' : 'visible' }));
 
-  $('#players').innerHTML = d.players.map(p => `<span style="display:inline-block;background:#14112a;border-radius:8px;padding:4px 10px;margin:3px">${esc(p.name)} <b>${p.points}</b></span>`).join('') || '<span class="dim-t">Nobody yet</span>';
+  $('#joining').checked = d.joining_open;
+  // Red banner if the server had trouble with the save file (see save() in app.py).
+  $('#saveproblem').hidden = !d.save_problem;
+  $('#saveproblem').textContent = d.save_problem ? '⚠️ ' + d.save_problem : '';
+  // Each player has a small ✕ button to take them out of the game.
+  $('#players').innerHTML = d.players.map(p => `<span style="display:inline-block;background:#14112a;border-radius:8px;padding:4px 4px 4px 10px;margin:3px">${esc(p.name)} <b>${p.points}</b>
+      <button class="dim" data-remove="${esc(p.pid)}" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}" style="padding:2px 8px;margin-left:4px">✕</button></span>`).join('') || '<span class="dim-t">Nobody yet</span>';
+  document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
+    if (confirm(`Remove ${b.dataset.name} from the game? Their photos are hidden from the TV and their name leaves the scoreboard.`))
+      call('/api/host/player/remove', { pid: b.dataset.remove });
+  });
   $('#answers').innerHTML = d.answers.map(a => `<tr><td><b>${esc(a.name)}</b></td><td class="dim-t">${esc(a.prompt)}</td><td>${esc(a.answer)}</td></tr>`).join('');
 }
 
@@ -141,6 +159,7 @@ $('#closepoll').onclick = () => call('/api/host/poll/close');
 $('#clearpoll').onclick = () => call('/api/host/poll/clear');
 $('#icons').onclick = () => call('/api/host/icons/start');
 $('#iconsend').onclick = () => call('/api/host/icons/clear');
+$('#joining').onchange = () => call('/api/host/joining', { open: $('#joining').checked });
 $('#flash').onclick = () => call('/api/host/flash', { seconds: +$('#fsec').value, bonus: +$('#fbonus').value });
 // Both finales hide everyone's cards, so ask first (easy to tap by accident).
 // "Thanks" shows the same final scores and photos, with a thank-you instead of Happy New Year.
