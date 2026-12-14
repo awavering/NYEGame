@@ -46,10 +46,6 @@
       "prompt": "Meet someone new and find one thing you have in common (besides this party). What is it?",
       "placeholder": "What you have in common" },
 
-    { "id": "bobby_house", "category": "Photos", "type": "photo", "camera": "environment", "points": 4,
-      "prompt": "Mess with Bobby's house, then take a photo of what you did",
-      "hint": "Keep it harmless and easy to undo." },
-
     { "id": "bobby_kaitlin", "category": "Photos", "type": "photo", "camera": "environment", "points": 2,
       "prompt": "Take a photo of Bobby or Kaitlin" },
 
