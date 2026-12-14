@@ -198,6 +198,9 @@ def fresh_state():
         # mistake can be looked up in state.json and the archive.
         "removed_players": {},
         "joining_closed": False,  # the host stopped new players from joining
+        # Things worth showing on the TV besides photos: haikus, card answers
+        # with a "tv_line", "Who said it?" results, streaks. See add_moment().
+        "tv_moments": [],
     }
 
 
@@ -629,6 +632,38 @@ def ensure_current(p, pid):
         pick_card(pid)
 
 
+TV_MOMENTS_KEPT = 40  # older moments are dropped from state.json (they've been shown)
+STREAKS = (3, 5, 8, 12, 20)  # tasks in a row (no skips) that get a shout-out on the TV
+
+
+def add_moment(pid, kind, text="", **extra):
+    """Queue something for the TV to show. Call while holding lock.
+
+    kind is "line" (one sentence, e.g. from a card's "tv_line"), "haiku"
+    (extra lines=[...]) or "streak" (shown in the ticker, not full screen).
+    The TV shows each new one once; see playSpotlight() in tv.html."""
+    p = state["players"][pid]
+    moment = {
+        "id": uuid.uuid4().hex[:8],
+        "kind": kind,
+        "pid": pid,
+        "name": p["name"],
+        "text": text,
+        "t": time.time(),
+    }
+    moment.update(extra)
+    state["tv_moments"].append(moment)
+    del state["tv_moments"][:-TV_MOMENTS_KEPT]
+
+
+def tv_line(card, name, answer):
+    """A card's "tv_line" with {name} and {answer} filled in.
+
+    Plain replace(), not format(): a guest typing { or } in an answer must
+    not break anything."""
+    return card["tv_line"].replace("{name}", name).replace("{answer}", str(answer or ""))
+
+
 def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None):
     """Record the outcome of a card and give the player their next one."""
     p = state["players"][pid]
@@ -653,6 +688,12 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None):
             "points": points,
         }
     )
+    # Streak: cards done in a row. A skip resets it.
+    p["streak"] = p.get("streak", 0) + 1 if result == "done" else 0
+    if p["streak"] in STREAKS:
+        add_moment(pid, "streak", f"is on a {p['streak']}-task streak!")
+    if result == "done" and card.get("tv_line"):
+        add_moment(pid, "line", tv_line(card, p["name"], answer))
     p["current"] = None
     if not state["finale"]:
         pick_card(pid)
@@ -967,7 +1008,9 @@ def api_respond():
             if len(lines) != 3 or not all(lines):
                 return jsonify({"error": "A haiku needs all three lines."}), 400
             answer = " / ".join(lines)  # stored and quoted as "line one / line two / line three"
-            note = "Beautiful. 🌸"
+            note = "Beautiful. 🌸 Look at the TV!"
+            # Shown without the poet's name: haikus are also "Who said it?" quotes.
+            add_moment(pid, "haiku", lines=lines)
 
         if t in ("text", "number", "gforce"):
             answer = str(answer or "").strip()[:60]
@@ -994,6 +1037,13 @@ def api_respond():
             if not 0 <= pick < len(choices):
                 return jsonify({"error": "Tap one of the names."}), 400
             answer = choices[pick]
+            # On the TV either way: a right guess is a detective moment, a
+            # wrong one a win for the writer, which rewards fun answers.
+            quote = extra["quote"]
+            if answer == extra["author"]:
+                add_moment(pid, "line", f"🕵️ {p['name']} knew {extra['author']} wrote “{quote}”")
+            else:
+                add_moment(pid, "line", f"🎭 {extra['author']} fooled {p['name']} with “{quote}”")
             if answer == extra["author"]:
                 note = f"Yes! {extra['author']} wrote that."
             else:
@@ -1030,6 +1080,16 @@ def api_respond():
                         bonus, note = 2, note + " Bonus +2!"
             elif t == "gforce":
                 note = f"{value:.2f} g recorded!"
+                best = max(
+                    (
+                        float(h["answer"])
+                        for h in state["history"]
+                        if h["card_id"] == card["id"] and h["result"] == "done"
+                    ),
+                    default=0,
+                )
+                if value > best:
+                    add_moment(pid, "line", f"💪 New G-force record: {p['name']} hit {value:.2f} g!")
 
         if card.get("mascot_caption"):
             # This card writes the mascot's line: the TV shows it in a speech bubble
@@ -1353,10 +1413,35 @@ def api_tv():
         feed = []
         # Skip anything by players the host removed, so a prank name leaves the TV.
         current = [h for h in hist if h["pid"] in state["players"]]
-        for h in current[-10:][::-1]:
+        for h in current[-10:]:
             feed.append(
-                {"name": h["name"], "result": h["result"], "prompt": h["prompt"], "points": h["points"]}
+                {
+                    "t": h["t"],
+                    "name": h["name"],
+                    "result": h["result"],
+                    "prompt": h["prompt"],
+                    "points": h["points"],
+                }
             )
+        moments = [m for m in state["tv_moments"] if m["pid"] in state["players"]]
+        # Streaks go in the ticker, mixed in with the cards by time.
+        for m in moments:
+            if m["kind"] == "streak":
+                feed.append(
+                    {"t": m["t"], "name": m["name"], "result": "streak", "prompt": m["text"], "points": 0}
+                )
+        feed = sorted(feed, key=lambda f: f["t"])[-10:][::-1]
+        # Everything else gets a full-screen moment, like a new photo.
+        spotlight = [
+            # Haikus go up anonymously, so the "Who said it?" quiz still works.
+            {
+                k: m[k]
+                for k in ("id", "kind", "name", "text", "lines")
+                if k in m and not (k == "name" and m["kind"] == "haiku")
+            }
+            for m in moments
+            if m["kind"] != "streak"
+        ][-8:]
 
         return jsonify(
             {
@@ -1375,6 +1460,7 @@ def api_tv():
                 "icon": icon,
                 "flash": flash,
                 "feed": feed,
+                "moments": spotlight,
                 "mascot_line": mascot_line_for_tv(),
                 "finale": bool(state["finale"]),
                 "finale_kind": finale_kind(),

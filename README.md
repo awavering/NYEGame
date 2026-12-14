@@ -77,6 +77,14 @@ and `"max_words"` both to 5 for "exactly five words", or `"max_words": 1` for a 
 phone counts words as the guest types and says how to fix it ("That's 7 words. Trim it to
 5."); the server refuses answers that break the limit.
 
+**On the TV:** `"tv_line": "🎯 2027 resolution, spotted by {name}: {answer}"` puts a sentence on
+the TV when someone does the card ({name} is who did it, {answer} what they typed). It gets a
+few seconds full screen, like a new photo, at most one every 15 seconds. Haikus go up too
+(without the poet's name), plus "Who said it?" results ("Bob fooled Ann with …") and new
+G-force records. Streaks of 3, 5, 8, 12 and 20 tasks in a row show in the ticker. Don't add a
+`tv_line` to a card that "Who said it?" quotes: the checker refuses, because it would give the
+quiz away.
+
 **Honor-system bonus:** `"claim_bonus": "I guessed it before asking"` on a text or number card
 adds a checkbox with that label. Ticking it earns +1. Nobody checks; it's a party.
 

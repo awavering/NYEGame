@@ -131,6 +131,16 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
     if isinstance(card.get("min_words"), int) and isinstance(card.get("max_words"), int):
         if card["min_words"] > card["max_words"]:
             errors.append(f'{where}: "min_words" is bigger than "max_words".')
+    # "tv_line": what the TV says when someone does this card, with {name}
+    # (who did it) and {answer} (what they typed) filled in.
+    if "tv_line" in card:
+        line = card["tv_line"]
+        if not isinstance(line, str) or not line.strip():
+            errors.append(f'{where}: "tv_line" must be a sentence, e.g. "{{name}} found it!".')
+        else:
+            for name in PLACEHOLDER_RE.findall(line):
+                if name not in ("name", "answer"):
+                    errors.append(f'{where}: "tv_line" can only use {{name}} and {{answer}}, not {{{name}}}.')
     # "claim_bonus": a checkbox label; ticking it earns +1 (honor system).
     if "claim_bonus" in card and (
         ctype not in ("text", "number") or not isinstance(card["claim_bonus"], str)
@@ -213,6 +223,9 @@ def validate(data, assets_dir=None):
 
     # A who_said_it card quotes answers to the cards in its "from" list, so
     # those must exist and be text cards (photos and numbers make bad quotes).
+    tv_lines = {
+        c["id"] for c in cards if isinstance(c, dict) and isinstance(c.get("id"), str) and "tv_line" in c
+    }
     types_by_id = {
         c["id"]: c.get("type") for c in cards if isinstance(c, dict) and isinstance(c.get("id"), str)
     }
@@ -225,6 +238,11 @@ def validate(data, assets_dir=None):
                 errors.append(f'card #{i + 1}: "from" names "{source}", but there is no card with that id.')
             elif types_by_id[source] not in ("text", "haiku"):
                 errors.append(f'card #{i + 1}: "from" names "{source}", which is not a text or haiku card.')
+            elif source in tv_lines:
+                # Showing the answer with its author on the TV would give the quiz away.
+                errors.append(
+                    f'card #{i + 1}: "from" names "{source}", which has a "tv_line" (that spoils the quiz).'
+                )
 
     for i, card in enumerate(cards):
         if not isinstance(card, dict) or card.get("grade") != "average_answer":

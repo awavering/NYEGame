@@ -84,6 +84,14 @@ def edited(mutate):
         (lambda d: d["cards"][0].update(type="text", min_words=0), '"min_words" only works on text cards'),
         (lambda d: d["cards"][0].update(type="text", min_words=5, max_words=3), '"min_words" is bigger'),
         (lambda d: d["cards"][0].update(type="photo", claim_bonus="Yes"), '"claim_bonus" only works'),
+        (lambda d: d["cards"][0].update(tv_line="{name} did {thing}"), "can only use {name} and {answer}"),
+        (lambda d: d["cards"][0].update(tv_line=""), '"tv_line" must be a sentence'),
+        (
+            lambda d: next(c for c in d["cards"] if c["id"] == "my_talent").update(
+                tv_line="{name}: {answer}"
+            ),
+            "spoils the quiz",
+        ),
         (lambda d: d["cards"][0].update(type="number", range=[120, 1]), '"range" only works on number cards'),
         (lambda d: d["cards"][0].update(type="number", grade="average_answer"), 'needs "of"'),
         (

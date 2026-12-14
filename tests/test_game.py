@@ -1255,3 +1255,112 @@ def test_who_said_it_can_quote_a_haiku(make_player):
     )
     deal_who_said_it(ann)
     assert ann.me()["card"]["quote"].startswith("Snow on the dog's nose / ")
+
+
+# ---------------------------------------------------------------- TV moments
+
+
+def tv_moments(client):
+    return client.get("/api/tv").get_json()["moments"]
+
+
+def test_card_with_a_tv_line_goes_on_the_tv(client, make_player):
+    ann = make_player("Ann")
+    ann.give("resolution_2027")
+    ann.respond("resolution_2027", answer="#RunTheMarathon")
+    (m,) = tv_moments(client)
+    assert m["kind"] == "line" and m["text"] == "🎯 2027 resolution, spotted by Ann: #RunTheMarathon"
+
+
+def test_tv_line_is_safe_with_braces_in_the_answer(client, make_player):
+    ann = make_player("Ann")
+    ann.give("intro")
+    ann.respond("intro", answer="{name} {answer} {0}")
+    assert tv_moments(client)[0]["text"].endswith(": {name} {answer} {0}")
+
+
+def test_about_you_answers_stay_off_the_tv(client, make_player):
+    ann = make_player("Ann")
+    ann.give("my_talent")
+    ann.respond("my_talent", answer="Can juggle")
+    assert tv_moments(client) == []  # would spoil "Who said it?"
+
+
+def test_haiku_goes_on_the_tv_without_its_poet(client, make_player):
+    ann = make_player("Ann")
+    ann.give("haiku")
+    ann.respond(
+        "haiku",
+        answer=[
+            "Cold breath on the porch",
+            "Neighbors count down through the glass",
+            "One spark, then a year",
+        ],
+    )
+    (m,) = tv_moments(client)
+    assert m["kind"] == "haiku" and m["lines"][0] == "Cold breath on the porch"
+    assert "name" not in m
+
+
+def test_who_said_it_result_goes_on_the_tv(client, make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Juggling")
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    wrong = next(i for i, n in enumerate(card["choices"]) if n != "Bob")
+    ann.respond("who_said_it", answer=wrong)
+    assert tv_moments(client)[-1]["text"] == "🎭 Bob fooled Ann with “Juggling”"
+
+
+def test_gforce_record_goes_on_the_tv(client, make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    ann.give("gforce")
+    ann.respond("gforce", answer="2.5")
+    bob.give("gforce")
+    bob.respond("gforce", answer="1.9")  # not a record: no moment
+    texts = [m["text"] for m in tv_moments(client)]
+    assert texts == ["💪 New G-force record: Ann hit 2.50 g!"]
+
+
+def test_streaks_show_in_the_ticker(client, make_player):
+    ann = make_player("Ann")
+    for _ in range(3):
+        ann.give("get_drink")
+        ann.respond("get_drink")
+    feed = client.get("/api/tv").get_json()["feed"]
+    assert feed[0] == {
+        "t": feed[0]["t"],
+        "name": "Ann",
+        "result": "streak",
+        "prompt": "is on a 3-task streak!",
+        "points": 0,
+    }
+    assert tv_moments(client) == []  # streaks stay in the ticker, not full screen
+
+
+def test_a_skip_resets_the_streak(client, make_player):
+    ann = make_player("Ann")
+    for action in ["done", "done", "decline", "done", "done"]:
+        ann.give("get_drink")
+        with game.lock:
+            game.state["players"][ann.pid].pop("skip_ready_at", None)
+        ann.respond("get_drink", action)
+    assert all(f["result"] != "streak" for f in client.get("/api/tv").get_json()["feed"])
+
+
+def test_removed_players_moments_leave_the_tv(client, host, make_player):
+    ann = make_player("Ann")
+    ann.give("intro")
+    ann.respond("intro", answer="We both hate cilantro")
+    client.post("/api/host/player/remove", json={"pid": ann.pid}, headers=host)
+    assert tv_moments(client) == []
+
+
+def test_old_moments_are_trimmed(make_player):
+    ann = make_player("Ann")
+    with game.lock:
+        for i in range(game.TV_MOMENTS_KEPT + 10):
+            game.add_moment(ann.pid, "line", str(i))
+        assert len(game.state["tv_moments"]) == game.TV_MOMENTS_KEPT

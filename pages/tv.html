@@ -126,6 +126,13 @@
   #spotlight .slide { transform:rotate(-1.5deg); max-width:70vw;
                       transition:transform .9s cubic-bezier(.55,0,.25,1), opacity .3s ease .65s; }
   #spotlight img { height:68vh; width:auto; max-width:66vw; }
+  /* words in the spotlight (haikus, card answers): a paper note instead of a photo */
+  #spotlight .note { background:#fffdf4; color:#222; border-radius:18px; padding:4vh 4vw; max-width:72vw; transform:rotate(-1.5deg);
+                     box-shadow:0 20px 50px rgba(0,0,0,.6); font-size:clamp(28px,3.6vw,72px); font-weight:800; line-height:1.25; text-align:center;
+                     overflow-wrap:anywhere; transition:opacity .6s ease; }
+  #spotlight .note.haiku { font-style:italic; font-weight:700; }
+  #spotlight .note .by { display:block; margin-top:2.5vh; font-size:clamp(16px,1.6vw,30px); font-weight:600; font-style:normal; color:#777; }
+  #spotlight.leaving .note { opacity:0; }
   #spotlight .label { margin-bottom:16px; font-size:clamp(16px,1.6vw,28px); color:var(--accent); transition:opacity .3s; }
   /* leaving: the backdrop fades away while the big photo flies down onto its bouncing card */
   #spotlight.leaving { background-color:rgba(8,6,20,0); }
@@ -211,7 +218,8 @@ function syncPhotos(list) {
     if (!firstSync) queueSpotlight(p);   // don't replay old photos when the TV page first opens
   }
   firstSync = false;
-  for (let i = spotQueue.length - 1; i >= 0; i--) if (!ids.has(spotQueue[i].id)) spotQueue.splice(i, 1);  // host hid it
+  for (let i = spotQueue.length - 1; i >= 0; i--)    // host hid it
+    if (spotQueue[i].photo && !ids.has(spotQueue[i].photo.id)) spotQueue.splice(i, 1);
   $('#empty').style.display = list.length ? 'none' : 'flex';
 }
 function addBouncer(p) {
@@ -242,23 +250,46 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-/* ---------------- spotlight: a new photo gets 5 seconds full screen ----------------
+/* ---------------- spotlight: new photos and words get a few seconds full screen ----------------
    At most one every 15 seconds, so a busy party doesn't hide the scoreboard.
-   If several photos arrive in between, only the newest is shown big (the rest
-   still bounce around as normal). */
+   The queue holds photos ({photo}) and "moments" ({moment}: haikus, card
+   answers with a tv_line, "Who said it?" results). Only the newest photo
+   waits its turn (the rest still bounce around as normal), and at most
+   SPOT_QUEUE_MAX things wait in all, so the TV never falls far behind. */
 const spotQueue = [];
 let spotBusy = false, spotEndedAt = 0;
 const SPOT_GAP_MS = 15000;
+const SPOT_QUEUE_MAX = 4;
 function queueSpotlight(p) {
-  spotQueue.length = 0;    // only keep the newest
-  spotQueue.push(p);
+  for (let i = spotQueue.length - 1; i >= 0; i--) if (spotQueue[i].photo) spotQueue.splice(i, 1);  // only the newest photo
+  addToSpotQueue({ photo: p });
+}
+function addToSpotQueue(item) {
+  spotQueue.push(item);
+  while (spotQueue.length > SPOT_QUEUE_MAX) spotQueue.shift();   // drop the oldest
   playSpotlight();
 }
+
+// Moments the server sends (see add_moment in app.py). Like photos, the ones
+// already there when the TV page opens are not replayed.
+const seenMoments = new Set();
+let firstMoments = true;
+function syncMoments(list) {
+  for (const m of list || []) {
+    if (seenMoments.has(m.id)) continue;
+    seenMoments.add(m.id);
+    if (!firstMoments) addToSpotQueue({ moment: m });
+  }
+  firstMoments = false;
+}
+
 function playSpotlight() {
   // Wait while a poll, countdown or finale is on screen; tick() calls us again.
   if (spotBusy || !spotQueue.length || $('#overlay').classList.contains('show')) return;
   if (Date.now() - spotEndedAt < SPOT_GAP_MS) return;
-  const p = spotQueue.shift();
+  const item = spotQueue.shift();
+  if (item.moment) { showMoment(item.moment); return; }
+  const p = item.photo;
   const el = $('#spotlight');
   spotBusy = true;
   // Its small bouncing card hides while the big version is on screen, so the
@@ -270,6 +301,26 @@ function playSpotlight() {
     <div class="slide"><img src="${esc(p.url)}" alt=""><b>${esc(p.name)}</b><span class="label" style="color:#555">${esc(p.prompt)}</span></div>`;
   el.classList.add('show');
   setTimeout(() => flyHome(p), 5000);
+}
+
+/* Words on a paper note: a haiku (no name: it may come back in "Who said it?")
+   or a one-line moment. Longer reads stay up longer. */
+function showMoment(m) {
+  const el = $('#spotlight');
+  spotBusy = true;
+  el.className = '';
+  if (m.kind === 'haiku') {
+    el.innerHTML = `<div class="label">🌸 A new haiku</div>
+      <div class="note haiku">${(m.lines || []).map(esc).join('<br>')}<span class="by">— a mystery poet at this party</span></div>`;
+  } else {
+    el.innerHTML = `<div class="note">${esc(m.text)}</div>`;
+  }
+  el.classList.add('show');
+  const seconds = m.kind === 'haiku' ? 9 : 6;
+  setTimeout(() => {
+    el.classList.add('leaving');            // fade out
+    setTimeout(() => { el.classList.remove('show', 'leaving'); spotBusy = false; spotEndedAt = Date.now(); }, 700);
+  }, seconds * 1000);
 }
 
 /* End of a spotlight: shrink the big photo and slide it onto the spot where its
@@ -301,7 +352,7 @@ function flyHome(p) {
 let lastFeed = '';
 function drawFeed(feed) {
   const items = feed.map(f => {
-    const verb = f.result === 'done' ? '✅ completed' : f.result === 'declined' ? '⏭️ skipped' : '⭐';
+    const verb = f.result === 'done' ? '✅ completed' : f.result === 'declined' ? '⏭️ skipped' : f.result === 'streak' ? '🔥' : '⭐';
     return `<span><b>${esc(f.name)}</b> ${verb} ${esc(f.prompt)}</span>`;
   }).join('');
   if (items === lastFeed) return;     // rebuilding restarts the scroll, so only do it on news
@@ -590,6 +641,7 @@ async function tick() {
 
   drawFeed(d.feed);
   syncPhotos(d.photos);
+  syncMoments(d.moments);
 
   showLine(d.mascot_line);
 
