@@ -428,6 +428,24 @@ def pick_card(pid, first=False):
     return p["current"]
 
 
+def word_limit_problem(answer, card):
+    """The message to show if a text answer breaks the card's word limits
+    ("min_words" / "max_words" in cards.json), or None if it's fine.
+    The phone shows the same advice as you type; this is the final say."""
+    words = len(answer.split())
+    low, high = card.get("min_words"), card.get("max_words")
+    plural = "" if words == 1 else "s"
+    if low and high and low == high and words != low:
+        return f"That's {words} word{plural}. It needs exactly {low}."
+    if high and words > high:
+        if high == 1:
+            return f"That's {words} words. Keep it to one word, no spaces."
+        return f"That's {words} words. Trim it to {high}."
+    if low and words < low:
+        return f"That's {words} word{plural}. It needs at least {low}."
+    return None
+
+
 def average_answer(card_id):
     """Average of everyone's answers to a number card, e.g. the "age" card.
     Returns (average, how many guests answered); (None, 0) if nobody has.
@@ -523,6 +541,9 @@ def public_card(p):
         "camera": card.get("camera", "environment"),
         "minutes": card.get("minutes"),
         "range": card.get("range"),  # [lowest, highest] for some number cards
+        "min_words": card.get("min_words"),  # word limits for some text cards
+        "max_words": card.get("max_words"),
+        "claim_bonus": card.get("claim_bonus"),  # label for an honor-system +1 checkbox
         "started_at": cur.get("started_at"),
     }
     if card["type"] == "timer" and cur.get("started_at"):
@@ -880,6 +901,15 @@ def api_respond():
             answer = str(answer or "").strip()[:60]
             if not answer:
                 return jsonify({"error": "Please enter an answer."}), 400
+
+        if t == "text":
+            problem = word_limit_problem(answer, card)
+            if problem:
+                return jsonify({"error": problem}), 400
+
+        if card.get("claim_bonus") and data.get("claimed") is True:
+            # Honor system: the guest ticked e.g. "I guessed it before asking".
+            bonus += 1
 
         if t == "who_said_it":
             # The phone sends the position of the button tapped (0, 1, 2...).

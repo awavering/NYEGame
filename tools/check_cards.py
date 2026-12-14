@@ -120,6 +120,21 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         )
         if not ok:
             errors.append(f'{where}: "range" only works on number cards, as [lowest, highest].')
+    # Word limits on text cards: "max_words": 3, or "min_words" and
+    # "max_words" both 5 for "exactly five words".
+    for key in ("min_words", "max_words"):
+        if key in card:
+            value = card[key]
+            if ctype != "text" or not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                errors.append(f'{where}: "{key}" only works on text cards, as a whole number (1 or more).')
+    if isinstance(card.get("min_words"), int) and isinstance(card.get("max_words"), int):
+        if card["min_words"] > card["max_words"]:
+            errors.append(f'{where}: "min_words" is bigger than "max_words".')
+    # "claim_bonus": a checkbox label; ticking it earns +1 (honor system).
+    if "claim_bonus" in card and (
+        ctype not in ("text", "number") or not isinstance(card["claim_bonus"], str)
+    ):
+        errors.append(f'{where}: "claim_bonus" only works on text or number cards, as the checkbox label.')
     if card.get("grade") == "average_answer":
         # "of" names the number card whose answers get averaged (checked in
         # validate(), once every id is known). "min_answers" is how many guests

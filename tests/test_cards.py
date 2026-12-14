@@ -80,6 +80,10 @@ def edited(mutate):
         (lambda d: d["cards"][0].update(mascot_caption=True), '"mascot_caption" only works on text cards'),
         (lambda d: d["cards"][0].update(type="who_said_it"), 'who_said_it needs "from"'),
         (lambda d: d["cards"][0].update(type="text", range=[1, 120]), '"range" only works on number cards'),
+        (lambda d: d["cards"][0].update(type="photo", max_words=3), '"max_words" only works on text cards'),
+        (lambda d: d["cards"][0].update(type="text", min_words=0), '"min_words" only works on text cards'),
+        (lambda d: d["cards"][0].update(type="text", min_words=5, max_words=3), '"min_words" is bigger'),
+        (lambda d: d["cards"][0].update(type="photo", claim_bonus="Yes"), '"claim_bonus" only works'),
         (lambda d: d["cards"][0].update(type="number", range=[120, 1]), '"range" only works on number cards'),
         (lambda d: d["cards"][0].update(type="number", grade="average_answer"), 'needs "of"'),
         (
