@@ -345,8 +345,7 @@ function wordProblem(text, c) {
    three lines are there. */
 const HAIKU_TARGETS = [5, 7, 5];
 function cardHaiku(c, body) {
-  body.innerHTML = `<p class="rules"><b>Haiku rules:</b> three lines, <b>5</b> syllables, then <b>7</b>, then <b>5</b>.
-      Paint one small moment, no rhyme needed. Syllables are beats: “mid-night” is 2, “con-fet-ti” is 3.</p>
+  body.innerHTML = `<p class="rules"><b>Haiku rules:</b> three lines, <b>5</b> syllables, then <b>7</b>, then <b>5</b>.</p>
     <form id="haikuform" class="stack">
       ${HAIKU_TARGETS.map((n, i) => `<div class="haiku-line">
         <label for="line${i}">Line ${i + 1} · ${n} syllables</label>
