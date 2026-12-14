@@ -146,6 +146,18 @@
       "hint": "Look at the big screen.",
       "placeholder": "Number" },
 
+    { "id": "age", "category": "Social", "type": "number", "points": 1, "once": true,
+      "range": [1, 120],
+      "prompt": "How old are you?",
+      "hint": "Other guests only ever see the average.",
+      "placeholder": "Age" },
+
+    { "id": "avg_age", "category": "Trivia", "type": "number", "points": 1, "once": true,
+      "grade": "average_answer", "of": "age", "min_answers": 10,
+      "prompt": "Guess the average age of everyone at the party",
+      "hint": "Within 2 years earns a +2 bonus.",
+      "placeholder": "Age" },
+
     { "id": "t_last", "category": "Trivia", "type": "text", "points": 1,
       "prompt": "Who was the last person to arrive at the party?",
       "placeholder": "Name",

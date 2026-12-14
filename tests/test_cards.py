@@ -79,6 +79,21 @@ def edited(mutate):
         (lambda d: d["cards"][0].update(mascot_caption="yes"), '"mascot_caption" must be true or false'),
         (lambda d: d["cards"][0].update(mascot_caption=True), '"mascot_caption" only works on text cards'),
         (lambda d: d["cards"][0].update(type="who_said_it"), 'who_said_it needs "from"'),
+        (lambda d: d["cards"][0].update(type="text", range=[1, 120]), '"range" only works on number cards'),
+        (lambda d: d["cards"][0].update(type="number", range=[120, 1]), '"range" only works on number cards'),
+        (lambda d: d["cards"][0].update(type="number", grade="average_answer"), 'needs "of"'),
+        (
+            lambda d: d["cards"][0].update(type="number", grade="average_answer", of="nope"),
+            "no card with that id",
+        ),
+        (
+            lambda d: d["cards"][0].update(type="number", grade="average_answer", of="lego"),
+            "not a number card",
+        ),
+        (
+            lambda d: d["cards"][0].update(type="number", grade="average_answer", of="age", min_answers=0),
+            '"min_answers" must be a whole number',
+        ),
         (lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["nope"]}), "no card with that id"),
         (lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["lego"]}), "not a text card"),
         (lambda d: d["settings"].update(skip_wait_seconds=-5), '"skip_wait_seconds" must be a number'),

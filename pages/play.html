@@ -261,7 +261,10 @@ function cardConfirm(c, body) {
 /* text or number answer */
 function cardText(c, body) {
   const isNum = c.type === 'number';
-  body.innerHTML = `<form id="ansform"><input type="${isNum ? 'number' : 'text'}" ${isNum ? 'inputmode="decimal"' : ''} id="ans" maxlength="60" placeholder="${esc(c.placeholder || 'Your answer')}" autocomplete="off" enterkeyhint="send">
+  // "range" (e.g. [1, 120] for an age) becomes min/max on the number box.
+  // The server checks it too; this just stops obvious typos sooner.
+  const range = isNum && c.range ? `min="${c.range[0]}" max="${c.range[1]}"` : '';
+  body.innerHTML = `<form id="ansform"><input type="${isNum ? 'number' : 'text'}" ${isNum ? 'inputmode="decimal"' : ''} ${range} id="ans" maxlength="60" placeholder="${esc(c.placeholder || 'Your answer')}" autocomplete="off" enterkeyhint="send">
     <button class="big" id="send">Submit</button></form>`;
   onSubmit('#ansform', () => respond('done', $('#ans').value));
 }

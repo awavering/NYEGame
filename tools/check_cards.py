@@ -34,7 +34,7 @@ CARD_TYPES = {
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
 POLL_KINDS = {"choice", "number", "text"}
-GRADES = {"minutes_to_midnight", "scoreboard_number"}
+GRADES = {"minutes_to_midnight", "scoreboard_number", "average_answer"}
 KNOWN_PLACEHOLDERS = {"thing", "albert_handle"}
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
 CODE_RE = re.compile(r"^[A-Za-z0-9_-]+$")  # codes live in a URL path: /s/<code>
@@ -108,6 +108,29 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         code = card.get("code")
         if not isinstance(code, str) or not CODE_RE.match(code):
             errors.append(f'{where}: secret_qr needs a "code" using only letters, digits, - and _.')
+    if "range" in card:
+        # "range": [lowest, highest] a number card accepts, e.g. [1, 120] for an age.
+        rng = card["range"]
+        ok = (
+            ctype == "number"
+            and isinstance(rng, list)
+            and len(rng) == 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in rng)
+            and rng[0] < rng[1]
+        )
+        if not ok:
+            errors.append(f'{where}: "range" only works on number cards, as [lowest, highest].')
+    if card.get("grade") == "average_answer":
+        # "of" names the number card whose answers get averaged (checked in
+        # validate(), once every id is known). "min_answers" is how many guests
+        # must have answered it before this card can be dealt (default 10).
+        if not isinstance(card.get("of"), str):
+            errors.append(
+                f'{where}: grade "average_answer" needs "of": the id of the number card to average.'
+            )
+        mins = card.get("min_answers", 10)
+        if not isinstance(mins, int) or isinstance(mins, bool) or mins < 1:
+            errors.append(f'{where}: "min_answers" must be a whole number, 1 or more.')
     if ctype == "who_said_it":
         # "from" lists the text cards whose answers can be quoted. Checked
         # against the other cards in validate(), once every id is known.
@@ -186,6 +209,15 @@ def validate(data, assets_dir=None):
                 errors.append(f'card #{i + 1}: "from" names "{source}", but there is no card with that id.')
             elif types_by_id[source] != "text":
                 errors.append(f'card #{i + 1}: "from" names "{source}", which is not a text card.')
+
+    for i, card in enumerate(cards):
+        if not isinstance(card, dict) or card.get("grade") != "average_answer":
+            continue
+        of = card.get("of")
+        if isinstance(of, str) and of not in types_by_id:
+            errors.append(f'card #{i + 1}: "of" names "{of}", but there is no card with that id.')
+        elif isinstance(of, str) and types_by_id[of] != "number":
+            errors.append(f'card #{i + 1}: "of" names "{of}", which is not a number card.')
 
     for key in ("skip_wait_seconds", "tv_photo_limit"):
         if key in settings and (not _is_number(settings[key]) or settings[key] < 0):
