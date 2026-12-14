@@ -53,7 +53,8 @@
     <button id="voteclose">Close vote &amp; show winner</button>
     <button class="dim" id="voteclear">Clear from TV</button>
   </div>
-  <div class="row"><span class="dim-t">Good around 11:30. Phones get a ballot (no voting for yourself); the TV shows how many have voted, then the winner with confetti.</span></div>
+  <div class="row"><span class="dim-t" id="autovote"></span></div>
+  <div class="row"><span class="dim-t">Phones get a ballot (no voting for yourself); the TV shows how many have voted, then the winner with confetti.</span></div>
 </section>
 
 <section>
@@ -145,6 +146,10 @@ async function load() {
   document.querySelectorAll('.ph').forEach(el => el.onclick = () => call('/api/host/photo', { id: el.dataset.id, status: el.dataset.s === 'visible' ? 'hidden' : 'visible' }));
 
   $('#joining').checked = d.joining_open;
+  const a = d.auto_vote;
+  $('#autovote').textContent = !a.minutes ? 'Automatic vote is off (auto_vote_minutes in cards.json).'
+    : a.done ? 'The automatic vote has already happened tonight.'
+    : `Starts by itself ${a.minutes} min before midnight (best photo, or best haiku if there aren't two photos) and closes ${a.open_minutes} min later. It won't interrupt a vote you're running.`;
   const v = d.vote;
   $('#votestate').textContent = !v ? 'No vote running'
     : v.open ? `OPEN: best ${v.kind} · ${v.count} vote${v.count === 1 ? '' : 's'} · ${v.entries} to choose from`

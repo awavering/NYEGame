@@ -1489,3 +1489,87 @@ def test_removed_players_entries_and_votes_leave_the_vote(client, host, make_pla
         vote = game.state["vote"]
         assert [e["name"] for e in vote["entries"]] == ["Bob", "Cat"]
         assert vote["votes"] == {}  # Ann's vote and the vote for Ann are both gone
+
+
+# ---------------------------------------------------------------- automatic vote before midnight
+
+
+def at_minutes_to_midnight(monkeypatch, minutes):
+    monkeypatch.setattr(game, "hours_to_midnight", lambda: minutes / 60)
+
+
+def test_vote_starts_by_itself_30_minutes_before_midnight_and_closes_10_later(
+    client, make_player, monkeypatch
+):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    photo_by(ann)
+    photo_by(bob)
+    at_minutes_to_midnight(monkeypatch, 31)
+    assert client.get("/api/tv").get_json()["vote"] is None  # not yet
+
+    at_minutes_to_midnight(monkeypatch, 30)
+    tv = client.get("/api/tv").get_json()["vote"]
+    assert tv["open"] and tv["kind"] == "photo"
+    key = next(e["key"] for e in cat.me()["vote"]["entries"] if e["name"] == "Bob")
+    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
+
+    at_minutes_to_midnight(monkeypatch, 25)
+    assert client.get("/api/tv").get_json()["vote"]["open"]  # still voting
+    before = bob.points
+    at_minutes_to_midnight(monkeypatch, 20)
+    tv = client.get("/api/tv").get_json()["vote"]
+    assert not tv["open"] and tv["result"]["winners"][0]["name"] == "Bob"
+    assert bob.points == before + 5
+
+    at_minutes_to_midnight(monkeypatch, 19)  # never starts a second time
+    client.get("/api/tv")
+    with game.lock:
+        assert game.state["vote_log"] == [] and not game.state["vote"]["open"]
+
+
+def test_auto_vote_uses_haikus_when_there_are_not_two_photos(client, make_player, monkeypatch):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    haiku_by(ann, "Cold breath on the porch")
+    haiku_by(bob, "Snow on the dog's nose")
+    at_minutes_to_midnight(monkeypatch, 29)
+    assert client.get("/api/tv").get_json()["vote"]["kind"] == "haiku"
+
+
+def test_auto_vote_is_skipped_when_there_is_nothing_to_vote_on(client, make_player, monkeypatch):
+    make_player("Ann")
+    at_minutes_to_midnight(monkeypatch, 29)
+    assert client.get("/api/tv").get_json()["vote"] is None
+    with game.lock:
+        assert game.state["auto_vote_done"]  # doesn't keep trying every second
+
+
+def test_auto_vote_leaves_the_hosts_own_vote_alone(client, host, make_player, monkeypatch):
+    photo_by(make_player("Ann"))
+    photo_by(make_player("Bob"))
+    start_vote(client, host, bonus=9)
+    with game.lock:
+        host_vote_id = game.state["vote"]["id"]
+    at_minutes_to_midnight(monkeypatch, 30)
+    client.get("/api/tv")
+    at_minutes_to_midnight(monkeypatch, 15)
+    client.get("/api/tv")
+    with game.lock:
+        assert (
+            game.state["vote"]["id"] == host_vote_id and game.state["vote"]["open"]
+        )  # host closes their own
+
+
+def test_auto_vote_is_not_started_late(client, make_player, monkeypatch):
+    photo_by(make_player("Ann"))
+    photo_by(make_player("Bob"))
+    at_minutes_to_midnight(monkeypatch, 12)  # server was down at 11:30
+    assert client.get("/api/tv").get_json()["vote"] is None
+
+
+def test_auto_vote_can_be_turned_off(client, make_player, monkeypatch):
+    photo_by(make_player("Ann"))
+    photo_by(make_player("Bob"))
+    real = game.settings
+    monkeypatch.setattr(game, "settings", lambda: {**real(), "auto_vote_minutes": 0})
+    at_minutes_to_midnight(monkeypatch, 30)
+    assert client.get("/api/tv").get_json()["vote"] is None

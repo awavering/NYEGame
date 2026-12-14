@@ -5,7 +5,10 @@
     "albert_handle": "@albert-wavering",
     "approve_photos": false,
     "tv_photo_limit": 8,
-    "skip_wait_seconds": 20
+    "skip_wait_seconds": 20,
+    "auto_vote_minutes": 30,
+    "auto_vote_open_minutes": 10,
+    "auto_vote_bonus": 5
   },
 
   "draw_things": [
