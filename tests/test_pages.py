@@ -40,3 +40,13 @@ def test_every_api_path_used_by_a_page_exists_on_the_server():
 def test_every_page_the_server_serves_exists():
     for name in ("play", "tv", "host", "print", "claim", "prompts", "archive"):
         assert (ROOT / "pages" / f"{name}.html").exists()
+
+
+def test_every_page_has_the_disco_ball_favicon(client):
+    for page in (ROOT / "pages").glob("*.html"):
+        html = page.read_text()
+        assert 'href="/assets/favicon.png"' in html, f"{page.name} is missing the favicon link"
+        assert 'href="/assets/apple-touch-icon.png"' in html, f"{page.name} is missing the home-screen icon"
+    for path in ("/favicon.ico", "/assets/favicon.png", "/assets/apple-touch-icon.png"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.mimetype == "image/png", path

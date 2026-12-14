@@ -657,6 +657,13 @@ def photo_file(name):
     return send_from_directory(UPLOADS, name)
 
 
+@app.get("/favicon.ico")
+def favicon():
+    # Browsers ask for /favicon.ico on their own (e.g. when showing an /api
+    # page or a photo), so answer with the disco ball. A PNG works fine here.
+    return send_from_directory(ASSETS, "favicon.png", mimetype="image/png")
+
+
 @app.get("/assets/<path:name>")
 def asset_file(name):
     return send_from_directory(ASSETS, name)  # refuses paths that climb out of the folder
