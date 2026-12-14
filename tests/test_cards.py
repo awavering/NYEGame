@@ -87,6 +87,11 @@ def edited(mutate):
         (lambda d: d["cards"][0].update(tv_line="{name} did {thing}"), "can only use {name} and {answer}"),
         (lambda d: d["cards"][0].update(tv_line=""), '"tv_line" must be a sentence'),
         (
+            lambda d: d["settings"].update(auto_vote_minutes=10, auto_vote_open_minutes=15),
+            "would run past midnight",
+        ),
+        (lambda d: d["settings"].update(auto_vote_bonus=-1), '"auto_vote_bonus" must be a number'),
+        (
             lambda d: next(c for c in d["cards"] if c["id"] == "my_talent").update(
                 tv_line="{name}: {answer}"
             ),

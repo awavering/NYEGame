@@ -203,6 +203,8 @@ def fresh_state():
         "tv_moments": [],
         "vote": None,  # the current "best of the night" vote; see start_vote()
         "vote_log": [],  # finished votes with their results, for the archive
+        "auto_vote_done": False,  # the automatic vote before midnight has been started (or skipped)
+        "auto_vote_id": None,  # id of that vote, so only it gets closed automatically
     }
 
 
@@ -948,6 +950,7 @@ def api_me():
         if not p:
             return jsonify({"error": "unknown_player"}), 404
         check_midnight()
+        check_auto_vote()
         ensure_current(p, pid)
         # Place on the leaderboard (ties share a place), for the finale screen.
         rank = 1 + sum(1 for other in state["players"].values() if other["points"] > p["points"])
@@ -1335,6 +1338,79 @@ def vote_entries(kind):
     return entries[-VOTE_MAX_ENTRIES:]
 
 
+def start_vote(kind, bonus):
+    """Open a vote on photos or haikus. Call while holding lock (then save()).
+    Returns the vote, or None if there are fewer than two things to vote on."""
+    entries = vote_entries(kind)
+    if len(entries) < 2:
+        return None
+    if state["vote"]:
+        state["vote_log"].append(state["vote"])
+    state["vote"] = {
+        "id": uuid.uuid4().hex[:6],
+        "kind": kind,
+        "entries": entries,
+        "votes": {},  # voter pid -> entry key
+        "bonus": max(0, bonus),
+        "open": True,
+        "t": time.time(),
+    }
+    return state["vote"]
+
+
+def close_vote():
+    """Count the open vote, pay the winner(s) and keep the result for the TV.
+    Call while holding lock (then save())."""
+    vote = state["vote"]
+    counts = {}
+    for key in vote["votes"].values():
+        counts[key] = counts.get(key, 0) + 1
+    top = max(counts.values(), default=0)
+    # Everyone tied for first wins (each player is paid once, even with two winning photos).
+    winners = [dict(e, votes=top) for e in vote["entries"] if top and counts.get(e["key"]) == top]
+    for winner_pid in dict.fromkeys(w["pid"] for w in winners):
+        if winner_pid in state["players"] and vote["bonus"]:
+            add_event(winner_pid, f"🏆 Won the vote for {VOTE_KINDS[vote['kind']]}", vote["bonus"])
+    vote["result"] = {
+        "winners": [{k: w[k] for k in ("name", "url", "lines", "votes") if k in w} for w in winners],
+        "total": len(vote["votes"]),
+    }
+    vote["open"] = False
+    vote["closed_at"] = time.time()
+
+
+def check_auto_vote():
+    """Start the "best of the night" vote by itself before midnight, and close
+    it a few minutes later. Call while holding lock (like check_midnight()).
+
+    settings in cards.json (minutes before midnight):
+      auto_vote_minutes       when to start, default 30 (0 turns it off)
+      auto_vote_open_minutes  how long it stays open, default 10
+      auto_vote_bonus         points for the winner, default 5
+    It votes on photos, or on haikus if there aren't two photos yet. It only
+    happens once, and not while the host is already running a vote. If the
+    server was down for the whole window, it's skipped rather than started late."""
+    s = settings()
+    start_at = s.get("auto_vote_minutes", 30)
+    close_at = start_at - s.get("auto_vote_open_minutes", 10)
+    if not start_at:
+        return
+    minutes = hours_to_midnight() * 60
+    vote = state["vote"]
+    if not state["auto_vote_done"] and close_at < minutes <= start_at:
+        state["auto_vote_done"] = True
+        if not (vote and vote["open"]):
+            for kind in ("photo", "haiku"):
+                started = start_vote(kind, s.get("auto_vote_bonus", 5))
+                if started:
+                    state["auto_vote_id"] = started["id"]
+                    break
+        save()
+    elif vote and vote["open"] and vote["id"] == state["auto_vote_id"] and minutes <= close_at:
+        close_vote()
+        save()
+
+
 def vote_on_tv():
     """Is the vote on the TV? While open, and for VOTE_RESULTS_SECONDS after closing."""
     vote = state["vote"]
@@ -1442,6 +1518,7 @@ def category_stats():
 def api_tv():
     with lock:
         check_midnight()
+        check_auto_vote()
         hist = state["history"]
         done = sum(1 for h in hist if h["result"] == "done")
         declined = sum(1 for h in hist if h["result"] == "declined")
@@ -1569,6 +1646,11 @@ def host_data():
             {
                 "players": [{"pid": pid, "name": p["name"], "points": p["points"]} for pid, p in players],
                 "joining_open": not state["joining_closed"],
+                "auto_vote": {
+                    "minutes": settings().get("auto_vote_minutes", 30),
+                    "open_minutes": settings().get("auto_vote_open_minutes", 10),
+                    "done": state["auto_vote_done"],
+                },
                 "vote": (
                     {
                         "kind": state["vote"]["kind"],
@@ -1954,22 +2036,11 @@ def host_vote_start():
     except (TypeError, ValueError):
         return jsonify({"error": "Bonus must be a whole number."}), 400
     with lock:
-        entries = vote_entries(kind)
-        if len(entries) < 2:
+        vote = start_vote(kind, bonus)
+        if not vote:
             return jsonify({"error": f"Need at least two {kind}s to vote on."}), 400
-        if state["vote"]:
-            state["vote_log"].append(state["vote"])
-        state["vote"] = {
-            "id": uuid.uuid4().hex[:6],
-            "kind": kind,
-            "entries": entries,
-            "votes": {},  # voter pid -> entry key
-            "bonus": max(0, bonus),
-            "open": True,
-            "t": time.time(),
-        }
         save()
-    return jsonify({"ok": True, "entries": len(entries)})
+    return jsonify({"ok": True, "entries": len(vote["entries"])})
 
 
 @app.post("/api/host/vote/<action>")
@@ -1987,21 +2058,7 @@ def host_vote_action(action):
             state["vote_log"].append(vote)
             state["vote"] = None
         elif vote["open"]:
-            counts = {}
-            for key in vote["votes"].values():
-                counts[key] = counts.get(key, 0) + 1
-            top = max(counts.values(), default=0)
-            # Everyone tied for first wins (each player is paid once, even with two winning photos).
-            winners = [dict(e, votes=top) for e in vote["entries"] if top and counts.get(e["key"]) == top]
-            for winner_pid in dict.fromkeys(w["pid"] for w in winners):
-                if winner_pid in state["players"] and vote["bonus"]:
-                    add_event(winner_pid, f"🏆 Won the vote for {VOTE_KINDS[vote['kind']]}", vote["bonus"])
-            vote["result"] = {
-                "winners": [{k: w[k] for k in ("name", "url", "lines", "votes") if k in w} for w in winners],
-                "total": len(vote["votes"]),
-            }
-            vote["open"] = False
-            vote["closed_at"] = time.time()
+            close_vote()
         save()
     return jsonify({"ok": True, "result": (state["vote"] or {}).get("result")})
 

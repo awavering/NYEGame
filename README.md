@@ -109,7 +109,11 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
   phone (up to the 24 newest photos on the TV, or tonight's haikus without names). Nobody can
   vote for their own, and they can change their vote until you close it. The TV shows how many
   have voted (not who's ahead). **Close vote & show winner** gives the winner the bonus (ties all
-  win) and shows them on the TV with confetti for 30 seconds. Good around 11:30.
+  win) and shows them on the TV with confetti for 30 seconds.
+  **It starts by itself 30 minutes before midnight** (best photo, or best haiku if there aren't
+  two photos) and closes 10 minutes later. Change it with `auto_vote_minutes` (0 turns it off),
+  `auto_vote_open_minutes` and `auto_vote_bonus` in the settings of `cards.json`. It won't
+  interrupt a vote you started yourself, and it isn't started late if the server was down.
 - **Icon match**: gives pairs of players the same emoji; they find each other.
 - **Flash QR**: puts a timed QR code on the TV; anyone who scans it in time gets bonus points.
 - **Midnight**: happens by itself. In the last minute the TV shows a giant countdown, then

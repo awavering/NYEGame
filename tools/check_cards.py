@@ -253,9 +253,20 @@ def validate(data, assets_dir=None):
         elif isinstance(of, str) and types_by_id[of] != "number":
             errors.append(f'card #{i + 1}: "of" names "{of}", which is not a number card.')
 
-    for key in ("skip_wait_seconds", "tv_photo_limit"):
+    for key in (
+        "skip_wait_seconds",
+        "tv_photo_limit",
+        "auto_vote_minutes",
+        "auto_vote_open_minutes",
+        "auto_vote_bonus",
+    ):
         if key in settings and (not _is_number(settings[key]) or settings[key] < 0):
             errors.append(f'settings: "{key}" must be a number, 0 or more.')
+    start_at, open_for = settings.get("auto_vote_minutes", 30), settings.get("auto_vote_open_minutes", 10)
+    if _is_number(start_at) and _is_number(open_for) and start_at and open_for > start_at:
+        errors.append(
+            'settings: "auto_vote_open_minutes" is longer than "auto_vote_minutes", so the vote would run past midnight.'
+        )
     if cards and not any(isinstance(c, dict) and c.get("starter") for c in cards):
         warnings.append('no card has "starter": true, so a new guest could get any card first.')
 
