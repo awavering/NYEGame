@@ -59,6 +59,13 @@
   .emoji { font-size:120px; line-height:1.1; }
   .opts button { width:100%; background:#3a3562; color:var(--ink); }
   .small { color:var(--dim); font-size:14px; }
+  /* Haiku card: the 5-7-5 reminder and the three lines */
+  .rules { background:#2a2650; border-radius:12px; padding:var(--s3) var(--s4); margin:0; font-size:15px; color:var(--dim); }
+  .rules b { color:var(--ink); }
+  .haiku-line label { display:block; font-size:14px; color:var(--dim); margin-bottom:var(--s1); }
+  .syl { font-size:14px; color:var(--dim); margin:var(--s1) 0 0; }
+  .syl.ok { color:var(--good); }
+  .syl.off { color:var(--accent); }
   /* "Who said it?": the quoted answer, shown like a speech bubble */
   .quote { font-size:24px; font-weight:800; text-align:center; background:#2a2650; border-radius:12px; padding:var(--s4); margin:0; overflow-wrap:anywhere; }
 </style>
@@ -255,7 +262,7 @@ function drawCard() {
   const body = $('#body');
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
      secret_qr: cardSecret, timer: cardTimer, gforce: cardGforce, light: cardLight,
-     who_said_it: cardWhoSaidIt }[c.type] || cardConfirm)(c, body);
+     who_said_it: cardWhoSaidIt, haiku: cardHaiku }[c.type] || cardConfirm)(c, body);
   // Move focus to the new card's title, so a screen reader reads the new task
   // instead of staying on the button that was just pressed (which is gone).
   $('#cardtitle').focus({ preventScroll: true });
@@ -329,6 +336,71 @@ function wordProblem(text, c) {
   if (high && n > high) return high === 1 ? `That's ${n} words. Keep it to one word, no spaces.` : `That's ${n} words. Trim it to ${high}.`;
   if (low && n < low) return `That's ${n} ${words}. It needs at least ${low}.`;
   return '';
+}
+
+/* haiku: three lines of 5, 7 and 5 syllables.
+   Each line shows a live syllable count. Computers can only guess syllables
+   (English spelling is messy), so if a line looks off we warn once and let
+   them send it anyway on the second tap. The server only checks that all
+   three lines are there. */
+const HAIKU_TARGETS = [5, 7, 5];
+function cardHaiku(c, body) {
+  body.innerHTML = `<p class="rules"><b>Haiku rules:</b> three lines, <b>5</b> syllables, then <b>7</b>, then <b>5</b>.
+      Paint one small moment, no rhyme needed. Syllables are beats: “mid-night” is 2, “con-fet-ti” is 3.</p>
+    <form id="haikuform" class="stack">
+      ${HAIKU_TARGETS.map((n, i) => `<div class="haiku-line">
+        <label for="line${i}">Line ${i + 1} · ${n} syllables</label>
+        <input type="text" id="line${i}" maxlength="50" autocomplete="off" enterkeyhint="${i < 2 ? 'next' : 'send'}">
+        <p class="syl" id="syl${i}" aria-live="polite"></p></div>`).join('')}
+      <button class="big" id="send">Submit haiku</button>
+    </form>`;
+  const lines = () => HAIKU_TARGETS.map((_, i) => $('#line' + i).value.trim());
+  // Live count under each line: grey while typing, green on target, gold when off.
+  HAIKU_TARGETS.forEach((target, i) => {
+    const update = () => {
+      const text = $('#line' + i).value.trim(), n = countSyllables(text), el = $('#syl' + i);
+      el.className = 'syl' + (!text ? '' : n === target ? ' ok' : ' off');
+      el.textContent = !text ? '' : n === target ? `${n} syllables ✓` : `about ${n} syllables (aim for ${target})`;
+    };
+    $('#line' + i).oninput = update;
+  });
+  // Enter on line 1 or 2 jumps to the next line instead of sending.
+  [0, 1].forEach(i => $('#line' + i).onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('#line' + (i + 1)).focus(); }
+  });
+  let warnedFor = '';   // the lines we last warned about; a second tap on the same lines sends them
+  onSubmit('#haikuform', () => {
+    const l = lines();
+    if (l.some(x => !x)) { setMsg('Write all three lines.'); return; }
+    const off = l.map((x, i) => ({ line: i + 1, n: countSyllables(x), target: HAIKU_TARGETS[i] })).filter(x => x.n !== x.target);
+    const key = l.join('\n');
+    if (off.length && warnedFor !== key) {
+      warnedFor = key;
+      const which = off.map(x => `line ${x.line} looks like ${x.n} (aim for ${x.target})`).join(', ');
+      setMsg(`Check the 5-7-5: ${which}. Our counter is only a guess, so tap Submit again to send it as it is.`);
+      return;
+    }
+    return respond('done', l);
+  });
+}
+
+/* Rough syllable count for a line of English: count groups of vowels in each
+   word, then correct for common silent endings ("cake", "jumped"). Right
+   most of the time, wrong on some words ("fireworks", "every"), which is why
+   the haiku card only warns. Digits count one beat each. */
+function countSyllables(line) {
+  return line.split(/[\s-]+/).reduce((sum, word) => sum + syllablesInWord(word), 0);
+}
+function syllablesInWord(word) {
+  const digits = (word.match(/[0-9]/g) || []).length;
+  let w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!w) return digits;
+  if (w.length <= 3) return 1 + digits;                // "the", "new", "eve"
+  w = w.replace(/(?:[^laeiouy]es|[^laeiouy]e)$/, '')   // silent e: "cake", "times" (but "table" keeps its "le")
+       .replace(/([^td])ed$/, '$1')                     // "jumped" is one beat, "wanted" is two
+       .replace(/^y/, '');                              // "year": the y is a consonant
+  const groups = w.match(/[aeiouy]{1,2}/g);             // each vowel sound is a beat
+  return (groups ? groups.length : 1) + digits;
 }
 
 /* who said it: show another guest's answer and a button per name.

@@ -1,5 +1,6 @@
 """The HTML pages: their scripts parse, and every server call they make exists."""
 
+import json
 import re
 import shutil
 import subprocess
@@ -50,3 +51,47 @@ def test_every_page_has_the_disco_ball_favicon(client):
     for path in ("/favicon.ico", "/assets/favicon.png", "/assets/apple-touch-icon.png"):
         r = client.get(path)
         assert r.status_code == 200 and r.mimetype == "image/png", path
+
+
+def js_function(source, name):
+    """The source of one top-level function from a page's script."""
+    match = re.search(r"^function " + name + r"\(.*?^}\n", source, re.S | re.M)
+    assert match, f"function {name} not found"
+    return match.group(0)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_haiku_syllable_counter(tmp_path):
+    """The phone's rough syllable counter, run in node on lines we know the answer for."""
+    play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
+    cases = {
+        # word or line: syllables
+        "midnight": 2,
+        "confetti": 3,
+        "champagne": 2,
+        "table": 2,
+        "the": 1,
+        "year": 1,
+        "jumped": 1,
+        "wanted": 2,
+        "sparkling": 2,
+        "2027": 4,
+        "": 0,
+        "Cold breath on the porch": 5,
+        "Neighbors count down through the glass": 7,
+        "One spark, then a year": 5,
+        "Snow on the dog's nose": 5,
+        "Champagne fizz, then a new year": 7,
+    }
+    js = tmp_path / "count.js"
+    js.write_text(
+        js_function(play, "countSyllables")
+        + js_function(play, "syllablesInWord")
+        + f"const cases = {json.dumps(cases)};\n"
+        + "const out = {}; for (const k in cases) out[k] = countSyllables(k);\n"
+        + "console.log(JSON.stringify(out));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == cases

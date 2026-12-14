@@ -113,8 +113,12 @@
       "placeholder": "Your resolution",
       "weights": { "early": 0.5, "mid": 1, "late": 2 } },
 
+    { "id": "haiku", "category": "Creative", "type": "haiku", "points": 2,
+      "prompt": "Write a haiku about tonight",
+      "hint": "Pick one moment: the countdown, the cold outside, the snacks." },
+
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
-      "from": ["crispy", "my_talent", "my_2026", "my_midnight_song", "my_resolution"],
+      "from": ["crispy", "my_talent", "my_2026", "my_midnight_song", "my_resolution", "haiku"],
       "prompt": "Who wrote this answer?",
       "hint": "Another guest typed this tonight. Guess who it was." },
 

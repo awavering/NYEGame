@@ -99,7 +99,10 @@ def edited(mutate):
             '"min_answers" must be a whole number',
         ),
         (lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["nope"]}), "no card with that id"),
-        (lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["lego"]}), "not a text card"),
+        (
+            lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["lego"]}),
+            "not a text or haiku card",
+        ),
         (lambda d: d["settings"].update(skip_wait_seconds=-5), '"skip_wait_seconds" must be a number'),
         (lambda d: d.update(cards=[]), "non-empty list"),
         (

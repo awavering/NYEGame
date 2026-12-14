@@ -958,6 +958,17 @@ def api_respond():
             if time.time() < cur["started_at"] + card["minutes"] * 60:
                 return jsonify({"error": "Not yet! The timer is still running."}), 400
 
+        if t == "haiku":
+            # The phone sends the three lines as a list. Syllables are only
+            # counted on the phone (counting them is guesswork, so the phone
+            # warns instead of refusing); here we just insist on three lines.
+            lines = answer if isinstance(answer, list) else []
+            lines = [str(line or "").strip()[:HAIKU_LINE_CHARS] for line in lines]
+            if len(lines) != 3 or not all(lines):
+                return jsonify({"error": "A haiku needs all three lines."}), 400
+            answer = " / ".join(lines)  # stored and quoted as "line one / line two / line three"
+            note = "Beautiful. 🌸"
+
         if t in ("text", "number", "gforce"):
             answer = str(answer or "").strip()[:60]
             if not answer:
@@ -1110,6 +1121,9 @@ def shrink_photo(stream):
     img = ImageOps.exif_transpose(img).convert("RGB")
     img.thumbnail((900, 900))
     return img
+
+
+HAIKU_LINE_CHARS = 50  # per line; a 7-syllable line is rarely over 40 characters
 
 
 @app.post("/api/secret")
