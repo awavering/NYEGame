@@ -1019,12 +1019,6 @@ def api_respond():
                 note = f"Actual: {round(actual)} min. You were off by {round(diff)}."
                 if diff <= 10:
                     bonus, note = 2, note + " Bonus +2!"
-            elif card.get("grade") == "scoreboard_number":
-                actual = sum(1 for h in state["history"] if h["result"] == "done")
-                diff = abs(value - actual)
-                note = f"The scoreboard says {actual}."
-                if diff <= 2:
-                    bonus, note = 1, note + " Close enough, +1!"
             elif card.get("grade") == "average_answer":
                 actual, count = average_answer(card["of"])
                 if actual is None:  # only if answers vanished since dealing; just accept it
