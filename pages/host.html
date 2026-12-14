@@ -17,6 +17,14 @@
   .photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; }
   .ph { background:#14112a; border-radius:10px; padding:6px; font-size:12px; } .ph img { width:100%; border-radius:6px; }
   .ph.hidden img { opacity:.25; }
+  /* party pulse */
+  .pulse { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-end; }
+  .pulse .num { font-size:34px; font-weight:900; line-height:1; }
+  .pulse .num small { font-size:14px; font-weight:600; color:#a9a3c9; }
+  .trend { display:flex; align-items:flex-end; gap:2px; height:56px; }
+  .trend i { width:22px; background:#ffcc33; border-radius:4px 4px 0 0; min-height:2px; }
+  .trend-axis { display:flex; justify-content:space-between; font-size:11px; color:#a9a3c9; width:142px; }
+  .warn-list { margin:6px 0 0; padding-left:18px; font-size:14px; }
   table { width:100%; border-collapse:collapse; font-size:14px; } td { padding:4px 6px; border-bottom:1px solid #2c2750; vertical-align:top; }
   .dim-t { color:#a9a3c9; } .msg { color:#3ddc97; min-height:20px; }
 </style>
@@ -39,6 +47,18 @@
   <div class="row"><span id="pollstate" class="dim-t"></span><button class="dim" id="closepoll">Close poll</button><button class="dim" id="clearpoll">Clear from TV</button></div>
   <h2 style="margin-top:14px">Poll log</h2>
   <table id="polllog"></table>
+</section>
+
+<section>
+  <h2>Party pulse</h2>
+  <div class="pulse">
+    <div><div class="num" id="plast"></div><div class="dim-t">tasks in the last 10 min</div></div>
+    <div><div class="trend" id="ptrend" role="img"></div><div class="trend-axis"><span>1 hr ago</span><span>now</span></div></div>
+    <div><div class="num" id="pactive"></div><div class="dim-t">phones active now</div></div>
+  </div>
+  <div id="pstuck"></div>
+  <div id="pskipped"></div>
+  <div id="pproblems" class="dim-t"></div>
 </section>
 
 <section>
@@ -146,6 +166,7 @@ async function load() {
   document.querySelectorAll('.ph').forEach(el => el.onclick = () => call('/api/host/photo', { id: el.dataset.id, status: el.dataset.s === 'visible' ? 'hidden' : 'visible' }));
 
   $('#joining').checked = d.joining_open;
+  drawPulse(d.pulse);
   const a = d.auto_vote;
   $('#autovote').textContent = !a.minutes ? 'Automatic vote is off (auto_vote_minutes in cards.json).'
     : a.done ? 'The automatic vote has already happened tonight.'
@@ -183,6 +204,30 @@ $('#closepoll').onclick = () => call('/api/host/poll/close');
 $('#clearpoll').onclick = () => call('/api/host/poll/clear');
 $('#icons').onclick = () => call('/api/host/icons/start');
 $('#iconsend').onclick = () => call('/api/host/icons/clear');
+/* Party pulse: is the party busy or flagging, and is anything going wrong?
+   The trend is six bars, one per 10 minutes over the last hour (hover a bar
+   for its number); a dip is a good moment for a poll, flash QR or vote. */
+function drawPulse(p) {
+  $('#plast').textContent = p.last_10;
+  const max = Math.max(1, ...p.trend);
+  const label = (i) => i === p.trend.length - 1 ? 'last 10 min' : `${(p.trend.length - i) * 10}–${(p.trend.length - 1 - i) * 10} min ago`;
+  $('#ptrend').innerHTML = p.trend.map((n, i) =>
+    `<i style="height:${Math.round(56 * n / max)}px" title="${label(i)}: ${n} task${n === 1 ? '' : 's'}"></i>`).join('');
+  $('#ptrend').setAttribute('aria-label', 'Tasks per 10 minutes over the last hour, oldest first: ' + p.trend.join(', '));
+  $('#pactive').innerHTML = `${p.active}<small> of ${p.joined}</small>`;
+  $('#pstuck').innerHTML = p.stuck.length
+    ? `<h3 style="margin:12px 0 0;font-size:15px">⏳ Stuck on one card for ${20}+ minutes</h3><ul class="warn-list">${p.stuck.map(s =>
+        `<li><b>${esc(s.name)}</b>, ${s.minutes} min: <span class="dim-t">${esc(s.card)}</span></li>`).join('')}</ul>` : '';
+  $('#pskipped').innerHTML = p.skipped.length
+    ? `<h3 style="margin:12px 0 0;font-size:15px">⏭️ Skipped more than done (consider cutting from cards.json)</h3><ul class="warn-list">${p.skipped.map(s =>
+        `<li>${esc(s.prompt)} <span class="dim-t">· skipped ${s.skipped} of ${s.total}</span></li>`).join('')}</ul>` : '';
+  const probs = [];
+  if (p.refused) probs.push(`${p.refused} answer${p.refused === 1 ? '' : 's'} turned away`);
+  if (p.upload_failed) probs.push(`${p.upload_failed} failed upload${p.upload_failed === 1 ? '' : 's'}`);
+  if (p.server_errors) probs.push(`⚠️ ${p.server_errors} server error${p.server_errors === 1 ? '' : 's'} (see the daemon log)`);
+  $('#pproblems').textContent = probs.length ? 'Problems so far: ' + probs.join(' · ') + '. Per-card reasons are on the All prompts page.' : '';
+}
+
 $('#votephoto').onclick = () => call('/api/host/vote', { kind: 'photo', bonus: +$('#votebonus').value });
 $('#votehaiku').onclick = () => call('/api/host/vote', { kind: 'haiku', bonus: +$('#votebonus').value });
 $('#voteclose').onclick = () => call('/api/host/vote/close');

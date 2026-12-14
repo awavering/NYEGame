@@ -205,6 +205,9 @@ def fresh_state():
         "vote_log": [],  # finished votes with their results, for the archive
         "auto_vote_done": False,  # the automatic vote before midnight has been started (or skipped)
         "auto_vote_id": None,  # id of that vote, so only it gets closed automatically
+        # Things that went wrong, counted (never the answers themselves), for the
+        # host page: see count_problem() and note_refusals().
+        "problems": {"refused": {}, "upload_failed": {}, "server_errors": 0},
     }
 
 
@@ -690,6 +693,10 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None):
             "answer": answer,
             "photo": photo_id,
             "points": points,
+            # Seconds from being dealt the card to finishing it (for "typical time" on the prompts page).
+            "took": round(time.time() - cur["assigned_at"])
+            if result == "done" and cur.get("assigned_at")
+            else None,
         }
     )
     # Streak: cards done in a row. A skip resets it.
@@ -949,6 +956,9 @@ def api_me():
         p = state["players"].get(pid)
         if not p:
             return jsonify({"error": "unknown_player"}), 404
+        # Phones ask every second or two, so this says who's still playing.
+        # (Not saved on its own: it rides along with the next save.)
+        p["last_seen"] = time.time()
         check_midnight()
         check_auto_vote()
         ensure_current(p, pid)
@@ -1310,6 +1320,103 @@ def poll_summary(poll):
 
 
 # --------------------------------------------------------------------------
+# Party pulse and problem counts, for the host page
+# --------------------------------------------------------------------------
+ACTIVE_SECONDS = 60  # a phone that checked in within this long counts as active
+STUCK_MINUTES = 20  # holding the same card this long suggests it's confusing or a bad fit
+PULSE_BUCKETS = 6  # the trend covers this many 10-minute slots (the last hour)
+# Refusals that aren't a sign of a confusing card, so they aren't counted.
+NOT_CONFUSION = ("That card has changed", "Give this one a try", "Use the upload or scan")
+
+
+def count_problem(kind, key, reason=None):
+    """Count something that went wrong (never what the guest typed). Call while holding lock."""
+    problems = state["problems"]
+    if kind == "server_errors":
+        problems["server_errors"] += 1
+        return
+    bucket = problems[kind].setdefault(key, {})
+    bucket[reason] = bucket.get(reason, 0) + 1
+
+
+@app.after_request
+def note_refusals(response):
+    """Count answers and uploads the server turned away, per card, with the reason.
+
+    Done here, after every request, so each refusal in api_respond and
+    api_photo is counted without touching them. Only the error message is
+    kept (it never contains the answer). Also printed to the server log."""
+    if response.status_code not in (400, 413) or request.path not in ("/api/card/respond", "/api/card/photo"):
+        return response
+    try:
+        reason = (response.get_json(silent=True) or {}).get("error") or "refused"
+    except Exception:
+        reason = "refused"
+    if reason.startswith(NOT_CONFUSION):
+        return response
+    if request.path == "/api/card/photo":
+        card_id = request.form.get("card_id") if response.status_code != 413 else None
+        kind = "upload_failed"
+        key = card_id or "?"
+    else:
+        data = request.get_json(silent=True) or {}
+        if data.get("action") == "decline":
+            return response
+        kind, key = "refused", data.get("card_id") or "?"
+    with lock:
+        count_problem(kind, key, reason)
+    print(f"[{kind}] {key}: {reason}", file=sys.stderr)
+    return response
+
+
+def party_pulse():
+    """How the party is going right now, for the host page. Call while holding lock."""
+    now = time.time()
+    done = [h for h in state["history"] if h["result"] == "done"]
+    # Tasks done in each of the last six 10-minute slots, oldest first.
+    trend = [0] * PULSE_BUCKETS
+    for h in done:
+        slot = int((now - h["t"]) // 600)
+        if slot < PULSE_BUCKETS:
+            trend[PULSE_BUCKETS - 1 - slot] += 1
+    players = state["players"]
+    active = sum(1 for p in players.values() if now - p.get("last_seen", 0) <= ACTIVE_SECONDS)
+    stuck = []
+    for p in players.values():
+        cur = p.get("current")
+        if cur and now - cur.get("assigned_at", now) >= STUCK_MINUTES * 60:
+            card = card_by_id(cur["card_id"])
+            if card:
+                minutes = int((now - cur["assigned_at"]) // 60)
+                stuck.append({"name": p["name"], "card": render_prompt(card, cur), "minutes": minutes})
+    stuck.sort(key=lambda s: -s["minutes"])
+    # Cards skipped more often than done (at least 3 skips, so one grump doesn't count).
+    tally = {}
+    for h in state["history"]:
+        if h["card_id"] and h["result"] in ("done", "declined"):
+            t = tally.setdefault(h["card_id"], {"done": 0, "declined": 0, "prompt": h["prompt"]})
+            t[h["result"]] += 1
+    skipped = [
+        {"id": cid, "prompt": t["prompt"], "skipped": t["declined"], "total": t["done"] + t["declined"]}
+        for cid, t in tally.items()
+        if t["declined"] >= 3 and t["declined"] > t["done"]
+    ]
+    skipped.sort(key=lambda s: -s["skipped"] / s["total"])
+    problems = state["problems"]
+    return {
+        "trend": trend,
+        "last_10": trend[-1],
+        "active": active,
+        "joined": len(players),
+        "stuck": stuck[:10],
+        "skipped": skipped,
+        "refused": sum(n for reasons in problems["refused"].values() for n in reasons.values()),
+        "upload_failed": sum(n for reasons in problems["upload_failed"].values() for n in reasons.values()),
+        "server_errors": problems["server_errors"],
+    }
+
+
+# --------------------------------------------------------------------------
 # "Best of the night" vote: guests vote for the best photo or haiku
 # --------------------------------------------------------------------------
 VOTE_KINDS = {"photo": "best photo", "haiku": "best haiku"}
@@ -1646,6 +1753,7 @@ def host_data():
             {
                 "players": [{"pid": pid, "name": p["name"], "points": p["points"]} for pid, p in players],
                 "joining_open": not state["joining_closed"],
+                "pulse": party_pulse(),
                 "auto_vote": {
                     "minutes": settings().get("auto_vote_minutes", 30),
                     "open_minutes": settings().get("auto_vote_open_minutes", 10),
@@ -1710,14 +1818,21 @@ def host_cards():
     check_host()
     with lock:
         data = load_cards()
-        results = {}
+        results, took = {}, {}
         for h in state["history"]:
             if h["card_id"] and h["result"] in ("done", "declined"):
                 counts = results.setdefault(h["card_id"], {"done": 0, "declined": 0})
                 counts[h["result"]] += 1
+                if h.get("took") is not None:
+                    took.setdefault(h["card_id"], []).append(h["took"])
         cards = []
         for c in data["cards"]:
             counts = results.get(c["id"], {"done": 0, "declined": 0})
+            # A copy, adding up refused answers and failed uploads (never change the counts themselves).
+            refused = dict(state["problems"]["refused"].get(c["id"], {}))
+            for reason, n in state["problems"]["upload_failed"].get(c["id"], {}).items():
+                refused[reason] = refused.get(reason, 0) + n
+            times = sorted(took.get(c["id"], []))
             cards.append(
                 {
                     **c,
@@ -1725,6 +1840,10 @@ def host_cards():
                     "dealt": state["assigned"].get(c["id"], 0),
                     "done": counts["done"],
                     "skipped": counts["declined"],
+                    # Answers turned away, by reason: a sign the card's wording confuses people.
+                    "refused": dict(sorted(refused.items(), key=lambda r: -r[1])),
+                    # Typical (median) seconds from dealt to done.
+                    "typical_seconds": times[len(times) // 2] if times else None,
                 }
             )
         return jsonify(
@@ -2082,6 +2201,9 @@ def too_big(e):
 def server_error(e):
     # A bug crashed this request. The phone shows a short message instead of
     # trying to read an HTML error page (the details are in the server log).
+    with lock:
+        count_problem("server_errors", None)
+    print(f"[server_error] {request.path}: {getattr(e, 'original_exception', e)!r}", file=sys.stderr)
     if request.path.startswith("/api/"):
         return jsonify({"error": "Something went wrong on our end. Try again."}), 500
     return e

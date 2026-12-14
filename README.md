@@ -105,6 +105,13 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 
 - **Poll**: ask everyone at once (presets from `poll_presets`, or type your own).
   Results show on the TV as bars, a number summary, or word chips.
+- **Party pulse** (top of the page): tasks done in the last 10 minutes with a one-hour trend
+  (a dip is a good moment for a poll, flash QR or vote), how many phones are active right now
+  out of everyone who joined, guests stuck on the same card for 20+ minutes, cards skipped more
+  often than done (cut them from `cards.json` mid-party if you like), and a count of answers
+  turned away, failed uploads and server errors. The **All prompts** page shows each card's
+  typical time to finish and the reasons answers were turned away (e.g. "That's 7 words. Trim
+  it to 5." 12×), a sign the wording confuses people. What guests typed is never logged.
 - **Vote: best of the night**: "Vote: best photo" or "Vote: best haiku" puts a ballot on every
   phone (up to the 24 newest photos on the TV, or tonight's haikus without names). Nobody can
   vote for their own, and they can change their vote until you close it. The TV shows how many
