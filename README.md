@@ -81,7 +81,9 @@ phone counts words as the guest types and says how to fix it ("That's 7 words. T
 the TV when someone does the card ({name} is who did it, {answer} what they typed). It gets a
 few seconds full screen, like a new photo, at most one every 15 seconds. Haikus go up too
 (without the poet's name), plus "Who said it?" results ("Bob fooled Ann with …") and new
-G-force records. Streaks of 3, 5, 8, 12 and 20 tasks in a row show in the ticker. Don't add a
+G-force records. Streaks of 3, 5, 8, 12 and 20 tasks in a row show in the ticker, and so do milestones
+("Ann completed task #100 of the night! 🎉", photo #50). At the finale, under the scores, the TV
+adds the night's stats: haikus written, votes cast, the busiest hour and the most-done task. Don't add a
 `tv_line` to a card that "Who said it?" quotes: the checker refuses, because it would give the
 quiz away.
 
@@ -166,6 +168,12 @@ for example `archive/2026-12-31/` (a second game the same day gets `2026-12-31-2
   when, the prompt, the answer, the points), and every poll answer anyone gave.
 - `uploads/`: all the photos and drawings.
 - `cards.json`: the cards as they were that night.
+
+Each past game opens with a **Recap**: the headline numbers, two small charts (tasks done
+and guests still playing, every 15 minutes, also as a table), the most-loved and most-skipped
+cards, and a highlight row per guest (tasks, photos, best streak, favorite category, when they
+played). It shows names and times only, never answers. It's the place to see what to change
+for next year.
 
 Browse them on the **Past games** page (link at the top of the host page, or
 `/archive?key=...`): pick a night to see its final scores, photos, polls and the full log

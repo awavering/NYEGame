@@ -31,6 +31,15 @@
   .ph { background:var(--well); border-radius:10px; padding:6px; font-size:12px; color:var(--dim); }
   .ph img { width:100%; border-radius:6px; display:block; margin-bottom:4px; }
   .ph b { color:var(--ink); }
+  /* recap: stat tiles and two small bar charts (one per measure, never a shared axis) */
+  .tiles { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+  .tile { background:var(--card); border-radius:12px; padding:12px 16px; min-width:120px; }
+  .tile b { display:block; font-size:28px; line-height:1.1; }
+  .tile span { color:var(--dim); font-size:13px; }
+  .bars { display:flex; align-items:flex-end; gap:2px; height:90px; margin-top:8px; }
+  .bars i { flex:1; max-width:28px; background:var(--accent); border-radius:4px 4px 0 0; min-height:2px; }
+  .axis { display:flex; justify-content:space-between; color:var(--dim); font-size:12px; margin-top:4px; }
+  .chart-title { font-weight:700; font-size:14px; }
   .chip { display:inline-block; background:var(--chip); border-radius:999px; padding:2px 10px; margin:2px 4px 2px 0; font-size:13px; }
   .skip { color:var(--bad); } .bonus { color:var(--good); }
   .thumb { height:44px; border-radius:6px; vertical-align:middle; }
@@ -120,6 +129,7 @@ async function showGame() {
       ${p.answers.map(a => `<span class="chip">${esc(a.name)}: <b>${esc(a.value)}</b></span>`).join('') || '<span class="dim">Nobody answered.</span>'}</div>`).join('');
 
   $('#list').innerHTML = `
+    ${recapHtml(game.recap)}
     <h2>Final scores</h2>
     ${scores ? `<div class="card"><table><tr><th class="num">#</th><th>Player</th><th class="num">Points</th><th class="num">Done</th><th class="num">Skipped</th></tr>${scores}</table></div>` : '<p class="dim">No players.</p>'}
     <h2>Photos <span class="dim">(${game.photos.length})</span></h2>
@@ -131,6 +141,51 @@ async function showGame() {
     <div class="card"><table id="log"></table></div>`;
   $('#search').oninput = drawLog;
   drawLog();
+}
+
+/* Recap: the night at a glance. Headline numbers, when it was busy and how
+   many guests were still playing (two small charts, hover a bar for its
+   number, or open the table), which cards were loved or skipped, and a
+   highlight for every guest. Built from the saved game by game_recap() in app.py. */
+function recapHtml(r) {
+  if (!r || !r.timeline.length) return '';
+  const s = r.stats;
+  const tile = (n, label) => `<div class="tile"><b>${esc(n)}</b><span>${label}</span></div>`;
+  const tiles = [tile(s.tasks, 'tasks done'), tile(s.photos, 'photos')];
+  if (s.haikus) tiles.push(tile(s.haikus, 'haikus'));
+  if (s.votes) tiles.push(tile(s.votes, 'votes cast'));
+  if (s.busiest_hour) tiles.push(tile(s.busiest_hour, `busiest hour (${s.busiest_hour_tasks} tasks)`));
+
+  const chart = (title, key, unit) => {
+    const max = Math.max(1, ...r.timeline.map(t => t[key]));
+    const bars = r.timeline.map(t => `<i style="height:${Math.round(90 * t[key] / max)}px" title="${esc(t.at)}: ${t[key]} ${unit}"></i>`).join('');
+    const ends = `<span>${esc(r.timeline[0].at)}</span><span>${esc(r.timeline[r.timeline.length - 1].at)}</span>`;
+    // Bars and axis share one width (30px per bar), so the end time sits under the last bar.
+    return `<div class="card"><div class="chart-title">${title}</div>
+      <div style="width:${r.timeline.length * 30}px;max-width:100%">
+        <div class="bars" role="img" aria-label="${title}, every 15 minutes: ${r.timeline.map(t => t[key]).join(', ')}">${bars}</div>
+        <div class="axis">${ends}</div></div></div>`;
+  };
+  const table = `<details><summary class="dim">Show the timeline as a table</summary><div class="card"><table>
+      <tr><th>From</th><th class="num">Tasks done</th><th class="num">Guests playing</th></tr>
+      ${r.timeline.map(t => `<tr><td>${esc(t.at)}</td><td class="num">${t.tasks}</td><td class="num">${t.guests}</td></tr>`).join('')}</table></div></details>`;
+
+  const cardList = (list, field, word) => list.length
+    ? `<ul>${list.map(c => `<li>${esc(c.prompt)} <span class="dim">· ${word} ${c[field]} of ${c.total}</span></li>`).join('')}</ul>`
+    : '<p class="dim">Not enough plays to tell.</p>';
+
+  const guests = r.guests.map(g => `<tr><td><b>${esc(g.name)}</b></td><td class="num">${g.tasks}</td><td class="num">${g.photos}</td>
+      <td class="num">${g.best_streak}</td><td>${esc(g.favorite || '')}</td><td class="dim">${esc(g.first)}–${esc(g.last)}</td></tr>`).join('');
+
+  return `<h2>Recap</h2>
+    <div class="tiles">${tiles.join('')}</div>
+    ${chart('Tasks done every 15 minutes', 'tasks', 'tasks')}
+    ${chart('Guests playing every 15 minutes', 'guests', 'guests')}
+    ${table}
+    <h2>Most-loved cards</h2>${cardList(r.loved, 'done', 'done')}
+    <h2>Most-skipped cards</h2>${cardList(r.skipped, 'skipped', 'skipped')}
+    <h2>Guest highlights</h2>
+    <div class="card"><table><tr><th>Guest</th><th class="num">Tasks</th><th class="num">Photos</th><th class="num">Best streak</th><th>Favorite category</th><th>Playing</th></tr>${guests}</table></div>`;
 }
 
 /* The full log, oldest first: every card done or skipped and every bonus. */

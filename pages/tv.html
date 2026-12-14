@@ -360,7 +360,7 @@ function flyHome(p) {
 let lastFeed = '';
 function drawFeed(feed) {
   const items = feed.map(f => {
-    const verb = f.result === 'done' ? '✅ completed' : f.result === 'declined' ? '⏭️ skipped' : f.result === 'streak' ? '🔥' : '⭐';
+    const verb = f.result === 'done' ? '✅ completed' : f.result === 'declined' ? '⏭️ skipped' : f.result === 'streak' ? '🔥' : f.result === 'milestone' ? '' : '⭐';
     return `<span><b>${esc(f.name)}</b> ${verb} ${esc(f.prompt)}</span>`;
   }).join('');
   if (items === lastFeed) return;     // rebuilding restarts the scroll, so only do it on news
@@ -405,6 +405,17 @@ function podiumHtml(leaderboard) {
     .join('');
 }
 
+// A second line of party stats under the final scores (only the ones that happened).
+function statsLine(s) {
+  if (!s) return '';
+  const bits = [];
+  if (s.haikus) bits.push(`🌸 ${s.haikus} haiku${s.haikus === 1 ? '' : 's'} written`);
+  if (s.votes) bits.push(`🗳️ ${s.votes} vote${s.votes === 1 ? '' : 's'} cast`);
+  if (s.busiest_hour) bits.push(`🔥 Busiest hour: ${esc(s.busiest_hour)} (${s.busiest_hour_tasks} tasks)`);
+  if (s.top_card) bits.push(`⭐ Most done: ${esc(s.top_card)}`);
+  return bits.length ? `<p class="biglabel" style="margin-top:1vh;font-size:clamp(14px,1.3vw,24px)">${bits.join(' · ')}</p>` : '';
+}
+
 function finaleHtml(d) {
   const thanks = d.finale_kind === 'thanks';
   const title = thanks ? '🎉 THANKS FOR PLAYING! 🎉' : '🎆 HAPPY NEW YEAR! 🎆';
@@ -412,7 +423,8 @@ function finaleHtml(d) {
   return `<div class="finale-wrap ${hasPhotos ? '' : 'nophotos'}">
       <div><h2>${title}</h2><div class="label">Final scores</div>
         <div class="podium">${podiumHtml(d.leaderboard)}</div>
-        <p class="biglabel">${d.players} players · ${d.completed} tasks completed · ${d.photo_total} photos</p></div>
+        <p class="biglabel">${d.players} players · ${d.completed} tasks completed · ${d.photo_total} photos</p>
+        ${statsLine(d.party_stats)}</div>
       ${hasPhotos ? `<div class="slide"><img id="slideimg" alt=""><b id="slidename"></b></div>` : ''}
     </div>`;
 }

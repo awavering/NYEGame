@@ -326,6 +326,115 @@ def reset_game():
 ARCHIVE_NAME = re.compile(r"\d{4}-\d{2}-\d{2}(-\d+)?")
 
 
+def hour_label(hour):
+    """A clock hour (0-23) as a range: 22 -> "10–11pm", 23 -> "11pm–midnight", 11 -> "11am–noon"."""
+
+    def h12(h):
+        h %= 24
+        return "midnight" if h == 0 else "noon" if h == 12 else f"{h % 12}{'am' if h < 12 else 'pm'}"
+
+    start, end = h12(hour), h12(hour + 1)
+    if start[-2:] == end[-2:] and start[:-2].isdigit() and end[:-2].isdigit():
+        start = start[:-2]  # "10–11pm", not "10pm–11pm"
+    return f"{start}–{end}"
+
+
+def party_stats(game):
+    """Headline numbers for a game (live or archived): for the finale and the recap."""
+    done = [h for h in game["history"] if h["result"] == "done"]
+    by_hour = {}
+    for h in done:
+        hour = datetime.fromtimestamp(h["t"], TZ).hour
+        by_hour[hour] = by_hour.get(hour, 0) + 1
+    busiest = max(by_hour, key=by_hour.get) if by_hour else None
+    by_card = {}
+    for h in done:
+        if h["card_id"]:
+            by_card[h["prompt"]] = by_card.get(h["prompt"], 0) + 1
+    votes = game.get("vote_log", []) + ([game["vote"]] if game.get("vote") else [])
+    return {
+        "tasks": len(done),
+        "photos": len(game["photos"]),
+        "haikus": sum(1 for h in done if (card_by_id(h["card_id"]) or {}).get("type") == "haiku"),
+        "votes": sum(len(v["votes"]) for v in votes),
+        "busiest_hour": hour_label(busiest) if busiest is not None else None,
+        "busiest_hour_tasks": by_hour.get(busiest, 0),
+        "top_card": max(by_card, key=by_card.get) if by_card else None,
+    }
+
+
+RECAP_SLOT_MINUTES = 15
+
+
+def local_clock(t, fmt):
+    return datetime.fromtimestamp(t, TZ).strftime(fmt)
+
+
+def game_recap(game):
+    """A look back at a finished game, for the archive page: when it was busy,
+    how many guests were still playing, which cards were loved or skipped,
+    and a highlight for each guest. Names and times only, no answers."""
+    hist = [h for h in game["history"] if h["result"] in ("done", "declined", "bonus")]
+    out = {"stats": party_stats(game), "timeline": [], "loved": [], "skipped": [], "guests": []}
+    if not hist:
+        return out
+    # Timeline: tasks done, and guests doing anything, per 15 minutes.
+    slot = RECAP_SLOT_MINUTES * 60
+    start = int(hist[0]["t"] // slot * slot)
+    slots = {}
+    for h in hist:
+        s = slots.setdefault(int((h["t"] - start) // slot), {"tasks": 0, "guests": set()})
+        s["guests"].add(h["pid"])
+        if h["result"] == "done":
+            s["tasks"] += 1
+    for i in range(max(slots) + 1):
+        s = slots.get(i, {"tasks": 0, "guests": set()})
+        out["timeline"].append(
+            {"at": local_clock(start + i * slot, "%-I:%M"), "tasks": s["tasks"], "guests": len(s["guests"])}
+        )
+    # Loved and skipped cards (needs at least 3 results to say anything).
+    cards = {}
+    for h in hist:
+        if h["card_id"] and h["result"] in ("done", "declined"):
+            c = cards.setdefault(h["card_id"], {"prompt": h["prompt"], "done": 0, "skipped": 0})
+            c["done" if h["result"] == "done" else "skipped"] += 1
+    rated = [dict(c, total=c["done"] + c["skipped"]) for c in cards.values() if c["done"] + c["skipped"] >= 3]
+    out["loved"] = sorted(rated, key=lambda c: (-c["done"] / c["total"], -c["done"]))[:5]
+    by_skips = sorted(rated, key=lambda c: (-c["skipped"] / c["total"], -c["skipped"]))
+    out["skipped"] = [c for c in by_skips if c["skipped"]][:5]
+    # Each guest: tasks, photos, longest streak, favourite category, first and last activity.
+    photos = {}
+    for ph in game["photos"]:
+        photos[ph["pid"]] = photos.get(ph["pid"], 0) + 1
+    for pid, p in game["players"].items():
+        mine = [h for h in hist if h["pid"] == pid]
+        if not mine:
+            continue
+        streak = best = 0
+        cats = {}
+        for h in mine:
+            if h["result"] == "done":
+                streak += 1
+                best = max(best, streak)
+                cats[h["category"]] = cats.get(h["category"], 0) + 1
+            elif h["result"] == "declined":
+                streak = 0
+        out["guests"].append(
+            {
+                "name": p["name"],
+                "points": p["points"],
+                "tasks": sum(1 for h in mine if h["result"] == "done"),
+                "photos": photos.get(pid, 0),
+                "best_streak": best,
+                "favorite": max(cats, key=cats.get) if cats else None,
+                "first": local_clock(mine[0]["t"], "%-I:%M%p").lower(),
+                "last": local_clock(mine[-1]["t"], "%-I:%M%p").lower(),
+            }
+        )
+    out["guests"].sort(key=lambda g: -g["points"])
+    return out
+
+
 def read_archive(name):
     """The saved state of one past game, or None if there is no such game."""
     if not ARCHIVE_NAME.fullmatch(name or ""):
@@ -641,13 +750,15 @@ def ensure_current(p, pid):
 
 TV_MOMENTS_KEPT = 40  # older moments are dropped from state.json (they've been shown)
 STREAKS = (3, 5, 8, 12, 20)  # tasks in a row (no skips) that get a shout-out on the TV
+TASK_MILESTONES = (25, 50, 100, 150, 200, 300, 400, 500)  # "Ann completed task #100 of the night!"
+PHOTO_MILESTONES = (10, 25, 50, 100, 150, 200)
 
 
 def add_moment(pid, kind, text="", **extra):
     """Queue something for the TV to show. Call while holding lock.
 
     kind is "line" (one sentence, e.g. from a card's "tv_line"), "haiku"
-    (extra lines=[...]) or "streak" (shown in the ticker, not full screen).
+    (extra lines=[...]), or "streak" / "milestone" (shown in the ticker, not full screen).
     The TV shows each new one once; see playSpotlight() in tv.html."""
     p = state["players"][pid]
     moment = {
@@ -705,6 +816,10 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None):
         add_moment(pid, "streak", f"is on a {p['streak']}-task streak!")
     if result == "done" and card.get("tv_line"):
         add_moment(pid, "line", tv_line(card, p["name"], answer))
+    if result == "done":
+        total = sum(1 for h in state["history"] if h["result"] == "done")
+        if total in TASK_MILESTONES:
+            add_moment(pid, "milestone", f"completed task #{total} of the night! 🎉")
     p["current"] = None
     if not state["finale"]:
         pick_card(pid)
@@ -1165,6 +1280,8 @@ def api_photo():
                 "status": "hidden" if settings().get("approve_photos") else "visible",
             }
         )
+        if len(state["photos"]) in PHOTO_MILESTONES:
+            add_moment(pid, "milestone", f"took photo #{len(state['photos'])} of the night! 📸")
         return jsonify(finish(pid, card, "done", answer=answer, photo_id=photo_id))
 
 
@@ -1689,9 +1806,9 @@ def api_tv():
         moments = [m for m in state["tv_moments"] if m["pid"] in state["players"]]
         # Streaks go in the ticker, mixed in with the cards by time.
         for m in moments:
-            if m["kind"] == "streak":
+            if m["kind"] in ("streak", "milestone"):
                 feed.append(
-                    {"t": m["t"], "name": m["name"], "result": "streak", "prompt": m["text"], "points": 0}
+                    {"t": m["t"], "name": m["name"], "result": m["kind"], "prompt": m["text"], "points": 0}
                 )
         feed = sorted(feed, key=lambda f: f["t"])[-10:][::-1]
         # Everything else gets a full-screen moment, like a new photo.
@@ -1703,7 +1820,7 @@ def api_tv():
                 if k in m and not (k == "name" and m["kind"] == "haiku")
             }
             for m in moments
-            if m["kind"] != "streak"
+            if m["kind"] not in ("streak", "milestone")
         ][-8:]
 
         return jsonify(
@@ -1733,6 +1850,7 @@ def api_tv():
                 if state["finale"]
                 else [],
                 "photo_total": len(visible),
+                "party_stats": party_stats(state) if state["finale"] else None,
                 "minutes_to_midnight": round(hours_to_midnight() * 60),
                 # For the big countdown in the last minute.
                 "seconds_to_midnight": round(hours_to_midnight() * 3600, 1),
@@ -1918,6 +2036,7 @@ def host_archive_game(name):
                 for ph in game["photos"]
             ],
             "polls": archive_polls(game),
+            "recap": game_recap(game),
             "history": [
                 {
                     "t": h["t"],

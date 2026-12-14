@@ -1680,3 +1680,88 @@ def test_server_errors_are_counted(client, host, make_player, monkeypatch):
         game.app.config["PROPAGATE_EXCEPTIONS"] = None
     monkeypatch.undo()
     assert pulse(client, host)["server_errors"] == 1
+
+
+# ---------------------------------------------------------------- milestones, finale stats, recap
+
+
+def test_task_milestones_go_in_the_ticker(client, make_player, monkeypatch):
+    monkeypatch.setattr(game, "TASK_MILESTONES", (3,))
+    ann, bob = make_player("Ann"), make_player("Bob")
+    for p in (ann, ann, bob):
+        p.give("get_drink")
+        p.respond("get_drink")
+    feed = client.get("/api/tv").get_json()["feed"]
+    assert {
+        "name": "Bob",
+        "result": "milestone",
+        "prompt": "completed task #3 of the night! 🎉",
+    }.items() <= feed[0].items()
+    assert all(m["kind"] != "milestone" for m in client.get("/api/tv").get_json()["moments"])
+
+
+def test_photo_milestones_go_in_the_ticker(client, make_player, monkeypatch):
+    monkeypatch.setattr(game, "PHOTO_MILESTONES", (2,))
+    ann, bob = make_player("Ann"), make_player("Bob")
+    photo_by(ann)
+    photo_by(bob)
+    prompts = [f["prompt"] for f in client.get("/api/tv").get_json()["feed"] if f["result"] == "milestone"]
+    assert prompts == ["took photo #2 of the night! 📸"]
+
+
+@pytest.mark.parametrize(
+    "hour, label",
+    [
+        (22, "10–11pm"),
+        (23, "11pm–midnight"),
+        (0, "midnight–1am"),
+        (11, "11am–noon"),
+        (12, "noon–1pm"),
+        (9, "9–10am"),
+    ],
+)
+def test_hour_labels(hour, label):
+    assert game.hour_label(hour) == label
+
+
+def test_finale_shows_party_stats(client, host, make_player):
+    ann = make_player("Ann")
+    haiku_by(ann, "Cold breath on the porch")
+    ann.give("get_drink")
+    ann.respond("get_drink")
+    assert client.get("/api/tv").get_json()["party_stats"] is None  # only at the finale
+    client.post("/api/host/finale", json={"on": True, "kind": "midnight"}, headers=host)
+    stats = client.get("/api/tv").get_json()["party_stats"]
+    assert stats["tasks"] == 2 and stats["haikus"] == 1 and stats["busiest_hour_tasks"] == 2
+    assert stats["busiest_hour"] and stats["top_card"]
+
+
+def test_archive_recap(client, host, make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    for p in (ann, bob, cat):
+        p.give("lego")
+        p.respond("lego", "decline")
+    for p in (ann, bob, cat):
+        p.give("intro")
+        p.respond("intro", answer="secret answer")
+    ann.give("get_drink")
+    ann.respond("get_drink")
+    photo_by(bob)
+    with game.lock:
+        game.state["history"][0]["t"] -= 40 * 60  # the first skip, 40 minutes earlier
+    name = client.post("/api/host/reset", headers=host).get_json()["archive"]
+    recap = client.get(f"/api/host/archive/{name}", headers=host).get_json()["recap"]
+
+    assert recap["stats"]["tasks"] == 5 and recap["stats"]["photos"] == 1
+    assert sum(t["tasks"] for t in recap["timeline"]) == 5
+    assert len(recap["timeline"]) >= 3  # 40 minutes in 15-minute slots
+    assert recap["timeline"][0]["guests"] == 1
+    assert recap["loved"][0]["prompt"].startswith("Meet someone new") and recap["loved"][0]["done"] == 3
+    assert (
+        recap["skipped"][0]["prompt"].startswith("Build a lego model") and recap["skipped"][0]["skipped"] == 3
+    )
+    ann_row = next(g for g in recap["guests"] if g["name"] == "Ann")
+    assert (
+        ann_row["tasks"] == 2 and ann_row["best_streak"] == 2 and ann_row["favorite"] in ("Social", "Drinks")
+    )
+    assert "secret answer" not in json.dumps(recap)  # the recap never shows answers
