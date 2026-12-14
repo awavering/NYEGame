@@ -149,11 +149,11 @@
       "prompt": "Draw {thing} and upload it",
       "hint": "Use your finger. Masterpieces only." },
 
-    { "id": "no_phone", "category": "Challenge", "type": "timer", "minutes": 15, "points": 5,
-      "prompt": "Put your phone in the no-phone box for 15 minutes",
-      "hint": "Press Start, put the phone in the box, come back later and press Done.",
+    { "id": "no_phone", "category": "Challenge", "type": "timer", "minutes": 5, "points": 5,
+      "prompt": "Give someone else your phone to hold for five minutes",
+      "hint": "Press Start, hand your phone over, and get it back after five minutes to press Done.",
       "weights": { "early": 1, "mid": 0.5, "late": 0 },
-      "tv_line": "📵 {name} survived 15 minutes without a phone!" },
+      "tv_line": "📵 {name} trusted someone else with their phone for five minutes!" },
 
     { "id": "venmo_albert", "category": "Challenge", "type": "confirm", "points": 1, "once": true,
       "prompt": "Send Albert $1 ({albert_handle}). Press Done once it's sent.",

@@ -223,7 +223,7 @@ the server needs no restart.
 
 - **Polling, not push.** A 1 to 2 second lag. If it ever bothers you, Server-Sent Events are the smallest upgrade.
 - **Identity is a browser setting.** A guest's id is stored in their phone's `localStorage`. Clearing browser data makes them a new player. There is no rename or leave.
-- **Honor system.** Nothing checks that someone really sent the $1 or used the no-phone box.
+- **Honor system.** Nothing checks that someone really sent the $1 or really handed their phone over.
 - **Photos are only moderated by hiding.** `approve_photos` makes new photos wait for the host.
 - **One party at a time per data folder.** Use `make reset` or the host page between events; the finished game goes to `archive/`.
 - **The TV spotlights new photos** at most once every 15 seconds (`SPOT_GAP_MS` in `tv.html`), so a busy party doesn't hide the scoreboard.

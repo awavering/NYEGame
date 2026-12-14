@@ -189,8 +189,9 @@ def test_timer_card(client, make_player):
     client.post("/api/card/start", json={"pid": ann.pid, "card_id": "no_phone"})
     assert ann.respond("no_phone").status_code == 400  # still running
     card = ann.me()["card"]
-    assert card["ready_at"] - card["started_at"] == 15 * 60
-    game.state["players"][ann.pid]["current"]["started_at"] -= 15 * 60 + 1  # fast-forward
+    minutes = game.card_by_id("no_phone")["minutes"]
+    assert card["ready_at"] - card["started_at"] == minutes * 60
+    game.state["players"][ann.pid]["current"]["started_at"] -= minutes * 60 + 1  # fast-forward
     assert ann.respond("no_phone").get_json()["points_earned"] == 5
 
 
