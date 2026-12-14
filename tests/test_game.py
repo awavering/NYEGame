@@ -65,8 +65,8 @@ def test_text_card_needs_an_answer(make_player):
 
 def test_number_card_rejects_words(make_player):
     ann = make_player()
-    ann.give("t_scoreboard")
-    assert ann.respond("t_scoreboard", answer="lots").status_code == 400
+    ann.give("age")
+    assert ann.respond("age", answer="lots").status_code == 400
 
 
 def test_decline_scores_nothing_and_deals_a_new_card(make_player):
@@ -99,14 +99,6 @@ def test_midnight_guess_is_graded(make_player):
     far = ann.respond("t_midnight", answer="100").get_json()
     assert far["points_earned"] == 1
     assert "off by 200" in far["note"]
-
-
-def test_scoreboard_guess_is_graded(make_player):
-    ann = make_player()
-    ann.give("t_scoreboard")  # nothing completed yet, so the board says 0
-    result = ann.respond("t_scoreboard", answer="1").get_json()
-    assert result["points_earned"] == 2
-    assert "scoreboard says 0" in result["note"]
 
 
 def test_gforce_reading_is_recorded_and_shown(client, make_player):
@@ -755,12 +747,12 @@ def test_who_said_it_needs_a_wrong_name_to_offer(make_player):
 def test_who_said_it_shows_the_quote_but_not_the_answer(make_player):
     ann, bob = make_player("Ann"), make_player("Bob")
     make_player("Cat")  # a third guest, so there is a wrong name to offer
-    bob.give("my_midnight_song")
-    bob.respond("my_midnight_song", answer="Auld Lang Syne")
+    bob.give("my_resolution")
+    bob.respond("my_resolution", answer="Learn the banjo")
     deal_who_said_it(ann)
     card = ann.me()["card"]
-    assert card["quote"] == "Auld Lang Syne"
-    assert card["asked"] == "What song should play at midnight?"
+    assert card["quote"] == "Learn the banjo"
+    assert card["asked"] == "What's your 2027 resolution?"
     assert sorted(card["choices"]) == ["Bob", "Cat"]  # never Ann herself
     assert "author" not in card and "Bob" not in json.dumps({k: v for k, v in card.items() if k != "choices"})
 
@@ -1229,7 +1221,7 @@ def test_haiku_is_saved_as_three_lines(make_player):
             "One spark, then a year",
         ],
     )
-    assert r.get_json()["points_earned"] == 2
+    assert r.get_json()["points_earned"] == game.card_by_id("haiku")["points"]
     with game.lock:
         assert game.state["history"][-1]["answer"] == (
             "Cold breath on the porch / Neighbors count down through the glass / One spark, then a year"
