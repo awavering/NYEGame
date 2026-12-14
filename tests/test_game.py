@@ -192,7 +192,7 @@ def test_timer_card(client, make_player):
     minutes = game.card_by_id("no_phone")["minutes"]
     assert card["ready_at"] - card["started_at"] == minutes * 60
     game.state["players"][ann.pid]["current"]["started_at"] -= minutes * 60 + 1  # fast-forward
-    assert ann.respond("no_phone").get_json()["points_earned"] == 5
+    assert ann.respond("no_phone").get_json()["points_earned"] == game.card_by_id("no_phone")["points"]
 
 
 def test_secret_qr(client, make_player):
