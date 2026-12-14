@@ -35,6 +35,7 @@ That is plenty for 20 to 40 guests and keeps the code easy to follow.
 |---|---|
 | `players` | `pid -> {name, points, seen, current, joined}`. `seen` maps card id to `done` or `declined`; `current` is the card they hold now (for a "who said it?" card, `current.extra` holds the quote, the names and the right answer). `quotes_seen` lists the history entries they have already been quoted, so no quote repeats. `streak` counts cards done in a row |
 | `vote` / `vote_log` | the "best of the night" vote: `entries` (photos or haikus, frozen when it starts), `votes` (voter pid -> entry key), `open`, then `result` with the winners. Finished votes move to `vote_log`. `auto_vote_done` / `auto_vote_id`: the automatic vote before midnight (`check_auto_vote()`, called next to `check_midnight()`) |
+| `problems` | counts of `refused` answers and `upload_failed` (card id -> reason -> count) and `server_errors`, filled in by `note_refusals()` (an `after_request` hook) and the 500 handler; never the answers. Players also get `last_seen` (each `/api/me`), and history entries `took` (seconds from dealt to done) |
 | `tv_moments` | things for the TV to spotlight besides photos (`add_moment()`): `line` (a card's `tv_line`, "Who said it?" results, G-force records), `haiku` (shown without a name), `streak` (ticker only). The last 40 are kept |
 | `history` | every completed, declined, or bonus event, in order (the TV stats and feed come from this) |
 | `assigned` | card id -> how many times it has been dealt (used to even out the deck) |

@@ -1574,3 +1574,109 @@ def test_auto_vote_can_be_turned_off(client, make_player, monkeypatch):
     monkeypatch.setattr(game, "settings", lambda: {**real(), "auto_vote_minutes": 0})
     at_minutes_to_midnight(monkeypatch, 30)
     assert client.get("/api/tv").get_json()["vote"] is None
+
+
+# ---------------------------------------------------------------- party pulse and problem counts
+
+
+def pulse(client, host):
+    return client.get("/api/host/data", headers=host).get_json()["pulse"]
+
+
+def test_pulse_counts_tasks_per_10_minutes(client, host, make_player):
+    ann = make_player("Ann")
+    for _ in range(3):
+        ann.give("get_drink")
+        ann.respond("get_drink")
+    with game.lock:
+        game.state["history"][0]["t"] -= 25 * 60  # one of them 25 minutes ago
+    p = pulse(client, host)
+    assert p["last_10"] == 2 and p["trend"] == [0, 0, 0, 1, 0, 2]
+
+
+def test_pulse_counts_active_phones(client, host, make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    ann.me()
+    bob.me()
+    with game.lock:
+        game.state["players"][bob.pid]["last_seen"] -= game.ACTIVE_SECONDS + 1  # put their phone away
+    p = pulse(client, host)
+    assert (p["active"], p["joined"]) == (1, 2)
+
+
+def test_pulse_lists_guests_stuck_on_a_card(client, host, make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    ann.give("lego")
+    bob.give("lego")
+    with game.lock:
+        game.state["players"][ann.pid]["current"]["assigned_at"] -= 25 * 60
+    assert pulse(client, host)["stuck"] == [
+        {"name": "Ann", "card": "Build a lego model and upload a photo of it", "minutes": 25}
+    ]
+
+
+def test_pulse_lists_cards_skipped_more_than_done(client, host, make_player):
+    players = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"]]
+    for p in players[:3]:
+        p.give("lego")
+        p.respond("lego", "decline")
+    players[3].give("lego")
+    players[3].upload("lego")
+    (s,) = pulse(client, host)["skipped"]
+    assert (s["id"], s["skipped"], s["total"]) == ("lego", 3, 4)
+
+
+def test_refused_answers_are_counted_per_card_with_the_reason(client, host, make_player):
+    ann = make_player("Ann")
+    ann.give("best_2026")
+    ann.respond("best_2026", answer="too short")
+    ann.respond("best_2026", answer="still too short")
+    ann.respond("best_2026", answer="saw the eclipse from canoe")
+    cards = {c["id"]: c for c in client.get("/api/host/cards", headers=host).get_json()["cards"]}
+    assert cards["best_2026"]["refused"] == {
+        "That's 2 words. It needs exactly 5.": 1,
+        "That's 3 words. It needs exactly 5.": 1,
+    }
+    assert pulse(client, host)["refused"] == 2
+    with game.lock:
+        assert "too short" not in json.dumps(game.state["problems"])  # never the answers themselves
+
+
+def test_skips_and_card_changes_are_not_counted_as_confusion(client, host, make_player):
+    ann = make_player("Ann")
+    ann.give("intro")
+    ann.respond("lego")  # not their card any more
+    ann.respond("intro", "decline")
+    assert pulse(client, host)["refused"] == 0
+
+
+def test_failed_uploads_are_counted(client, host, make_player):
+    ann = make_player("Ann")
+    ann.give("lego")
+    ann.upload("lego", b"not a picture")
+    assert pulse(client, host)["upload_failed"] == 1
+    cards = {c["id"]: c for c in client.get("/api/host/cards", headers=host).get_json()["cards"]}
+    assert cards["lego"]["refused"] == {"Could not read that image. Try another.": 1}
+
+
+def test_typical_time_to_finish_a_card(client, host, make_player):
+    for name, seconds in [("Ann", 30), ("Bob", 90), ("Cat", 600)]:
+        p = make_player(name)
+        p.give("intro")
+        with game.lock:
+            game.state["players"][p.pid]["current"]["assigned_at"] -= seconds
+        p.respond("intro", answer="We both like tea")
+    cards = {c["id"]: c for c in client.get("/api/host/cards", headers=host).get_json()["cards"]}
+    assert cards["intro"]["typical_seconds"] == 90  # the middle one
+
+
+def test_server_errors_are_counted(client, host, make_player, monkeypatch):
+    ann = make_player("Ann")
+    monkeypatch.setattr(game, "public_card", lambda p: 1 / 0)
+    game.app.config["PROPAGATE_EXCEPTIONS"] = False
+    try:
+        ann.client.get("/api/me", query_string={"pid": ann.pid})
+    finally:
+        game.app.config["PROPAGATE_EXCEPTIONS"] = None
+    monkeypatch.undo()
+    assert pulse(client, host)["server_errors"] == 1

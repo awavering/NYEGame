@@ -105,8 +105,14 @@ function cardHtml(c) {
 
   const resolved = c.done + c.skipped;
   const skipPct = resolved ? Math.round(100 * c.skipped / resolved) : 0;
+  // Typical time to finish, and answers the server turned away (with why): signs the wording confuses people.
+  const typical = c.typical_seconds == null ? '' : ` · typical time <b>${c.typical_seconds < 90 ? c.typical_seconds + 's' : Math.round(c.typical_seconds / 60) + ' min'}</b>`;
+  const refusals = Object.entries(c.refused || {});
+  const refusedTotal = refusals.reduce((sum, [, n]) => sum + n, 0);
+  const refused = refusedTotal
+    ? `<div class="bad">Turned away ${refusedTotal}×: ${refusals.map(([why, n]) => `${esc(why)} (${n})`).join('; ')}</div>` : '';
   const stats = c.dealt
-    ? `Dealt <b>${c.dealt}</b> · done <b>${c.done}</b> · <span class="${skipPct >= 50 ? 'bad' : ''}">skipped <b>${c.skipped}</b>${resolved ? ` (${skipPct}%)` : ''}</span>`
+    ? `Dealt <b>${c.dealt}</b> · done <b>${c.done}</b> · <span class="${skipPct >= 50 ? 'bad' : ''}">skipped <b>${c.skipped}</b>${resolved ? ` (${skipPct}%)` : ''}</span>${typical}${refused}`
     : '<span class="dim">Not dealt yet tonight</span>';
 
   return `<div class="card">
