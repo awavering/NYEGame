@@ -33,7 +33,7 @@ That is plenty for 20 to 40 guests and keeps the code easy to follow.
 
 | key | what it holds |
 |---|---|
-| `players` | `pid -> {name, points, seen, current, joined}`. `seen` maps card id to `done` or `declined`; `current` is the card they hold now |
+| `players` | `pid -> {name, points, seen, current, joined}`. `seen` maps card id to `done` or `declined`; `current` is the card they hold now (for a "who said it?" card, `current.extra` holds the quote, the names and the right answer). `quotes_seen` lists the history entries they have already been quoted, so no quote repeats |
 | `history` | every completed, declined, or bonus event, in order (the TV stats and feed come from this) |
 | `assigned` | card id -> how many times it has been dealt (used to even out the deck) |
 | `photos` | uploaded pictures and whether they are `visible` or `hidden` |

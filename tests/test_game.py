@@ -406,7 +406,8 @@ def test_whole_deck_gets_dealt(make_player):
 
 def test_player_sees_every_card_before_a_repeat(make_player):
     ann = make_player()
-    deck = len(game.load_cards()["cards"])
+    # "Who said it?" cards need other guests' answers, so a lone guest never gets them.
+    deck = len([c for c in game.load_cards()["cards"] if c["type"] != "who_said_it"])
     seen = []
     for _ in range(deck):
         card_id = ann.me()["card"]["id"]
@@ -705,6 +706,102 @@ def test_flash_qr_lasts_15_seconds_by_default(client, host):
     flash = client.get("/api/tv").get_json()["flash"]
     assert flash["total"] == 15
     assert 14 < flash["ends_in"] <= 15  # exact time left, for the TV's smooth timer bar
+
+
+# ---------------------------------------------------------------- "who said it?" card
+
+
+def deal_who_said_it(player):
+    """Deal this player's next card the real way, with every other card
+    already seen, so the only card left is "who said it?" (if it can be dealt)."""
+    with game.lock:
+        p = game.state["players"][player.pid]
+        p["seen"] = {c["id"]: "done" for c in game.load_cards()["cards"] if c["id"] != "who_said_it"}
+        return game.pick_card(player.pid)["card_id"]
+
+
+def test_who_said_it_waits_until_there_is_something_to_quote(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")  # a third guest, so there is a wrong name to offer
+    # Nobody has answered a quotable card yet, so it can't be dealt: the deck
+    # starts over instead.
+    assert deal_who_said_it(ann) != "who_said_it"
+    bob.give("talent")
+    bob.respond("talent", answer="Can lick his elbow")
+    assert deal_who_said_it(ann) == "who_said_it"
+    # Bob is never asked to guess his own answer.
+    assert deal_who_said_it(bob) != "who_said_it"
+
+
+def test_who_said_it_needs_a_wrong_name_to_offer(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    bob.give("talent")
+    bob.respond("talent", answer="Juggling")
+    # Only two guests: the only possible name would be Bob, which is no game.
+    assert deal_who_said_it(ann) != "who_said_it"
+    make_player("Cat")
+    assert deal_who_said_it(ann) == "who_said_it"
+
+
+def test_who_said_it_shows_the_quote_but_not_the_answer(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")  # a third guest, so there is a wrong name to offer
+    bob.give("midnight_song")
+    bob.respond("midnight_song", answer="Auld Lang Syne")
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    assert card["quote"] == "Auld Lang Syne"
+    assert card["asked"] == "Ask someone what song should play at midnight"
+    assert sorted(card["choices"]) == ["Bob", "Cat"]  # never Ann herself
+    assert "author" not in card and "Bob" not in json.dumps({k: v for k, v in card.items() if k != "choices"})
+
+
+def test_who_said_it_right_and_wrong_guesses(make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    bob.give("talent")
+    bob.respond("talent", answer="Juggling")
+    cat.give("talent")
+    cat.respond("talent", answer="Whistling")
+
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    author = "Bob" if card["quote"] == "Juggling" else "Cat"
+    right = card["choices"].index(author)
+    r = ann.respond("who_said_it", answer=str(right)).get_json()
+    assert r["points_earned"] == 2 and author in r["note"]
+
+    # The second deal must use the other quote (never the same one twice).
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    other = "Cat" if author == "Bob" else "Bob"
+    assert card["quote"] == ("Juggling" if other == "Bob" else "Whistling")
+    wrong = 1 - card["choices"].index(other)
+    r = ann.respond("who_said_it", answer=wrong).get_json()
+    assert r["points_earned"] == 0 and r["note"] == f"Nope, it was {other}!"
+    assert ann.points == 2
+    # Both quotes are used up, so Ann can't get the card again.
+    assert deal_who_said_it(ann) != "who_said_it"
+
+
+@pytest.mark.parametrize("answer", [None, "", "seven", 5, -1])
+def test_who_said_it_needs_a_real_choice(make_player, answer):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")  # a third guest, so there is a wrong name to offer
+    bob.give("talent")
+    bob.respond("talent", answer="Juggling")
+    deal_who_said_it(ann)
+    assert ann.respond("who_said_it", answer=answer).status_code == 400
+
+
+def test_who_said_it_never_offers_the_same_name_twice(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("bob")  # a second Bob would make two identical buttons
+    make_player("Dee")
+    bob.give("talent")
+    bob.respond("talent", answer="Juggling")
+    deal_who_said_it(ann)
+    names = [n.lower() for n in ann.me()["card"]["choices"]]
+    assert len(names) == len(set(names)) and "bob" in names
 
 
 # ---------------------------------------------------------------- prompts page

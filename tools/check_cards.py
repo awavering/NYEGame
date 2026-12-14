@@ -29,6 +29,7 @@ CARD_TYPES = {
     "timer",
     "gforce",
     "light",
+    "who_said_it",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
@@ -107,6 +108,12 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         code = card.get("code")
         if not isinstance(code, str) or not CODE_RE.match(code):
             errors.append(f'{where}: secret_qr needs a "code" using only letters, digits, - and _.')
+    if ctype == "who_said_it":
+        # "from" lists the text cards whose answers can be quoted. Checked
+        # against the other cards in validate(), once every id is known.
+        sources = card.get("from")
+        if not isinstance(sources, list) or not sources or not all(isinstance(s, str) for s in sources):
+            errors.append(f'{where}: who_said_it needs "from": a list of text card ids to quote.')
     if ctype == "timer" and (not _is_number(card.get("minutes")) or card["minutes"] <= 0):
         errors.append(f'{where}: timer needs "minutes" greater than 0.')
     if ctype in ("photo", "light") and "camera" in card and card["camera"] not in CAMERAS:
@@ -164,6 +171,21 @@ def validate(data, assets_dir=None):
                     f'card #{i + 1}: secret code "{code}" duplicates card #{seen_codes[code.lower()]}.'
                 )
             seen_codes.setdefault(code.lower(), i + 1)
+
+    # A who_said_it card quotes answers to the cards in its "from" list, so
+    # those must exist and be text cards (photos and numbers make bad quotes).
+    types_by_id = {
+        c["id"]: c.get("type") for c in cards if isinstance(c, dict) and isinstance(c.get("id"), str)
+    }
+    for i, card in enumerate(cards):
+        if not isinstance(card, dict) or card.get("type") != "who_said_it":
+            continue
+        sources = card.get("from")
+        for source in sources if isinstance(sources, list) else []:
+            if source not in types_by_id:
+                errors.append(f'card #{i + 1}: "from" names "{source}", but there is no card with that id.')
+            elif types_by_id[source] != "text":
+                errors.append(f'card #{i + 1}: "from" names "{source}", which is not a text card.')
 
     for key in ("skip_wait_seconds", "tv_photo_limit"):
         if key in settings and (not _is_number(settings[key]) or settings[key] < 0):

@@ -47,6 +47,8 @@
   .emoji { font-size:120px; line-height:1.1; }
   .opts button { width:100%; background:#3a3562; color:var(--ink); }
   .small { color:var(--dim); font-size:14px; }
+  /* "Who said it?": the quoted answer, shown like a speech bubble */
+  .quote { font-size:24px; font-weight:800; text-align:center; background:#2a2650; border-radius:12px; padding:var(--s4); margin:0; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -199,7 +201,8 @@ function drawModal() {
       if (r.error) { $('#pmsg').textContent = r.error; return; }
       toast('Answer sent! +1'); refresh();
     };
-    document.querySelectorAll('.opts button').forEach(b => b.onclick = () => send(p.options[+b.dataset.i]));
+    // Only the buttons inside the poll pop-up (el): the "who said it?" card has .opts buttons too.
+    el.querySelectorAll('.opts button').forEach(b => b.onclick = () => send(p.options[+b.dataset.i]));
     if ($('#pform')) onSubmit('#pform', () => send($('#pans').value));
     $('#pskip').onclick = () => { dismissedPoll = p.id; drawModal(); };
   }
@@ -210,7 +213,7 @@ function drawCard() {
   const c = me.card;
   const wrap = $('#card');
   if (!c) { if (cardKey !== 'none') { clearTimers(); wrap.innerHTML = ''; cardKey = 'none'; } return; }
-  const key = c.id + '|' + (c.started_at || '') + '|' + c.prompt;
+  const key = c.id + '|' + (c.started_at || '') + '|' + c.prompt + '|' + (c.quote || '');
   if (key === cardKey) return;
   cardKey = key;
   clearTimers();
@@ -231,12 +234,14 @@ function drawCard() {
   drawSkip();
   const body = $('#body');
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
-     secret_qr: cardSecret, timer: cardTimer, gforce: cardGforce, light: cardLight }[c.type] || cardConfirm)(c, body);
+     secret_qr: cardSecret, timer: cardTimer, gforce: cardGforce, light: cardLight,
+     who_said_it: cardWhoSaidIt }[c.type] || cardConfirm)(c, body);
 }
 
 async function respond(action, answer) {
   const r = await post('/api/card/respond', { pid, card_id: me.card.id, action, answer });
   afterAnswer(r, action);
+  return r;
 }
 function afterAnswer(r, action) {
   if (r.error) { setMsg(r.error); return; }
@@ -257,6 +262,23 @@ function cardText(c, body) {
   body.innerHTML = `<form id="ansform"><input type="${isNum ? 'number' : 'text'}" ${isNum ? 'inputmode="decimal"' : ''} id="ans" maxlength="60" placeholder="${esc(c.placeholder || 'Your answer')}" autocomplete="off" enterkeyhint="send">
     <button class="big" id="send">Submit</button></form>`;
   onSubmit('#ansform', () => respond('done', $('#ans').value));
+}
+
+/* who said it: show another guest's answer and a button per name.
+   The server never tells the phone which name is right; it checks the guess.
+   We send the button's position (0, 1, 2...) rather than the name itself. */
+function cardWhoSaidIt(c, body) {
+  body.innerHTML = `<p class="small">Answer to: ${esc(c.asked)}</p>
+    <p class="quote">“${esc(c.quote)}”</p>
+    <div class="opts">${c.choices.map((name, i) => `<button data-i="${i}">${esc(name)}</button>`).join('')}</div>`;
+  const buttons = body.querySelectorAll('.opts button');
+  buttons.forEach(b => b.onclick = async () => {
+    // Disable all the buttons so a double tap can't send two guesses...
+    buttons.forEach(x => x.disabled = true);
+    const r = await respond('done', b.dataset.i);
+    // ...and turn them back on if the guess didn't go through.
+    if (r.error) buttons.forEach(x => x.disabled = false);
+  });
 }
 
 /* photo: open the camera (or photo library), shrink it, upload it */

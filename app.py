@@ -372,6 +372,16 @@ def pick_card(pid, first=False):
     "put your phone in a box for 15 minutes"."""
     p = state["players"][pid]
     pool = load_cards()["cards"]
+    # A "who said it?" card can only be dealt once there is something to
+    # quote (see who_said_it_quote). Early in the night there usually isn't,
+    # so those cards sit out of the deck until there is.
+    quotes = {}
+    for c in pool:
+        if c["type"] == "who_said_it":
+            quote = who_said_it_quote(pid, c)
+            if quote:
+                quotes[c["id"]] = quote
+    pool = [c for c in pool if c["type"] != "who_said_it" or c["id"] in quotes]
     unseen = [c for c in pool if c["id"] not in p["seen"]]
     if not unseen:  # they have seen everything: start over...
         # ...except "once" cards they already did (like "Send Albert $1"),
@@ -401,9 +411,66 @@ def pick_card(pid, first=False):
     extra = {}
     if card["type"] == "draw":
         extra["thing"] = random.choice(load_cards().get("draw_things", ["something silly"]))
+    if card["type"] == "who_said_it":
+        extra = quotes[card["id"]]
+        # Remember which answer this guest was shown, so they never get the
+        # same quote twice (even if they skip it).
+        p.setdefault("quotes_seen", []).append(extra["history_index"])
     p["current"] = {"card_id": card["id"], "assigned_at": time.time(), "started_at": None, "extra": extra}
     state["assigned"][card["id"]] = state["assigned"].get(card["id"], 0) + 1
     return p["current"]
+
+
+def who_said_it_quote(pid, card):
+    """Pick an answer another guest typed, for a "who said it?" card.
+
+    Looks through the history for answers to the text cards listed in the
+    card's "from" (cards.json). Skips the player's own answers and any quote
+    they were already shown. Returns None if there is nothing to ask yet:
+    the card needs a quote plus at least one other guest's name to offer as a
+    wrong choice, so it only works once three people have joined.
+
+    The result goes in p["current"]["extra"]. It holds the right answer
+    (author), which public_card() keeps off the phone so nobody can peek."""
+    sources = set(card.get("from", []))
+    already = set(state["players"][pid].get("quotes_seen", []))
+    candidates = [
+        i
+        for i, h in enumerate(state["history"])
+        if h["card_id"] in sources
+        and h["result"] == "done"
+        and h["pid"] != pid
+        and h.get("answer")
+        and h["pid"] in state["players"]
+        and i not in already
+    ]
+    random.shuffle(candidates)
+    for i in candidates:
+        h = state["history"][i]
+        author = state["players"][h["pid"]]["name"]
+        # Wrong choices: up to 3 other guests (never the guesser, who knows
+        # what they wrote). Two guests with the same name would make the
+        # buttons ambiguous, so each name appears only once.
+        names = {author.lower()}
+        decoys = []
+        others = [q["name"] for opid, q in state["players"].items() if opid not in (pid, h["pid"])]
+        random.shuffle(others)
+        for name in others:
+            if name.lower() not in names and len(decoys) < 3:
+                names.add(name.lower())
+                decoys.append(name)
+        if not decoys:
+            continue  # nobody to mix in yet; try another quote
+        choices = [author, *decoys]
+        random.shuffle(choices)
+        return {
+            "history_index": i,
+            "quote": h["answer"],
+            "asked": h["prompt"],  # the card the quote answered, for context
+            "choices": choices,
+            "author": author,
+        }
+    return None
 
 
 def render_prompt(card, cur):
@@ -434,6 +501,12 @@ def public_card(p):
     }
     if card["type"] == "timer" and cur.get("started_at"):
         out["ready_at"] = cur["started_at"] + card["minutes"] * 60
+    if card["type"] == "who_said_it":
+        extra = cur.get("extra", {})
+        # Only the quote and the names. "author" (the right answer) stays on the server.
+        out["quote"] = extra.get("quote", "")
+        out["asked"] = extra.get("asked", "")
+        out["choices"] = extra.get("choices", [])
     if card["type"] == "secret_qr":
         out["location"] = card.get("location", "")
     if card.get("image"):
@@ -774,6 +847,25 @@ def api_respond():
             answer = str(answer or "").strip()[:60]
             if not answer:
                 return jsonify({"error": "Please enter an answer."}), 400
+
+        if t == "who_said_it":
+            # The phone sends the position of the button tapped (0, 1, 2...).
+            extra = cur.get("extra") or {}
+            choices = extra.get("choices", [])
+            try:
+                pick = int(answer)
+            except (TypeError, ValueError):
+                pick = -1
+            if not 0 <= pick < len(choices):
+                return jsonify({"error": "Tap one of the names."}), 400
+            answer = choices[pick]
+            if answer == extra["author"]:
+                note = f"Yes! {extra['author']} wrote that."
+            else:
+                # A wrong guess still finishes the card (it counts as played),
+                # but takes away the card's points so it earns nothing.
+                bonus = -card.get("points", 1)
+                note = f"Nope, it was {extra['author']}!"
 
         if t in ("number", "gforce"):
             try:
