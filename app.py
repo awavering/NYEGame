@@ -201,6 +201,8 @@ def fresh_state():
         # Things worth showing on the TV besides photos: haikus, card answers
         # with a "tv_line", "Who said it?" results, streaks. See add_moment().
         "tv_moments": [],
+        "vote": None,  # the current "best of the night" vote; see start_vote()
+        "vote_log": [],  # finished votes with their results, for the archive
     }
 
 
@@ -955,6 +957,7 @@ def api_me():
                 "points": p["points"],
                 "card": None if state["finale"] else public_card(p),
                 "poll": poll_view_for(pid),
+                "vote": vote_view_for(pid),
                 "icon": icon_view_for(pid),
                 "finale": bool(state["finale"]),
                 "finale_kind": finale_kind(),
@@ -1303,6 +1306,82 @@ def poll_summary(poll):
     return out
 
 
+# --------------------------------------------------------------------------
+# "Best of the night" vote: guests vote for the best photo or haiku
+# --------------------------------------------------------------------------
+VOTE_KINDS = {"photo": "best photo", "haiku": "best haiku"}
+VOTE_MAX_ENTRIES = 24  # the newest ones; more than this is too much scrolling on a phone
+VOTE_RESULTS_SECONDS = 30  # how long the winner stays on the TV after the host closes the vote
+
+
+def vote_entries(kind):
+    """What guests can vote for: photos on the TV, or every haiku tonight.
+    Each entry: {key, pid, name, and url (photo) or lines (haiku)}."""
+    players = state["players"]
+    if kind == "photo":
+        entries = [
+            {"key": ph["id"], "pid": ph["pid"], "name": ph["name"], "url": "/photos/" + ph["file"]}
+            for ph in state["photos"]
+            if ph["status"] == "visible" and ph["pid"] in players
+        ]
+    else:
+        entries = [
+            {"key": f"h{i}", "pid": h["pid"], "name": h["name"], "lines": h["answer"].split(" / ")}
+            for i, h in enumerate(state["history"])
+            if h["result"] == "done"
+            and (card_by_id(h["card_id"]) or {}).get("type") == "haiku"
+            and h["pid"] in players
+        ]
+    return entries[-VOTE_MAX_ENTRIES:]
+
+
+def vote_on_tv():
+    """Is the vote on the TV? While open, and for VOTE_RESULTS_SECONDS after closing."""
+    vote = state["vote"]
+    if not vote:
+        return False
+    return vote["open"] or time.time() - vote.get("closed_at", 0) <= VOTE_RESULTS_SECONDS
+
+
+def vote_view_for(pid):
+    """The open vote as one guest's phone sees it. Haikus have no names (they
+    may still come up in "Who said it?"); the guest's own entries are marked
+    so they can't vote for themselves."""
+    vote = state["vote"]
+    if not vote or not vote["open"]:
+        return None
+    entries = []
+    for e in vote["entries"]:
+        item = {"key": e["key"], "mine": e["pid"] == pid}
+        if vote["kind"] == "photo":
+            item.update(url=e["url"], name=e["name"])
+        else:
+            item["lines"] = e["lines"]
+        entries.append(item)
+    return {
+        "id": vote["id"],
+        "kind": vote["kind"],
+        "label": VOTE_KINDS[vote["kind"]],
+        "bonus": vote["bonus"],
+        "entries": entries,
+        "voted": vote["votes"].get(pid),
+    }
+
+
+def vote_for_tv():
+    """The vote as the TV shows it: while open, how many have voted (not who's
+    winning, so nobody just follows the crowd); once closed, the winners."""
+    vote = state["vote"]
+    out = {"id": vote["id"], "kind": vote["kind"], "label": VOTE_KINDS[vote["kind"]], "open": vote["open"]}
+    if vote["open"]:
+        out["count"] = len(vote["votes"])
+        out["entries"] = len(vote["entries"])
+        out["thumbs"] = [e["url"] for e in vote["entries"]][-12:] if vote["kind"] == "photo" else []
+    else:
+        out["result"] = vote["result"]
+    return out
+
+
 def poll_on_tv():
     """Is the current poll on the TV right now? Call while holding lock.
 
@@ -1457,6 +1536,7 @@ def api_tv():
                 "photos": photos,
                 "best_g": best_g,
                 "poll": poll,
+                "vote": vote_for_tv() if vote_on_tv() else None,
                 "icon": icon,
                 "flash": flash,
                 "feed": feed,
@@ -1489,6 +1569,17 @@ def host_data():
             {
                 "players": [{"pid": pid, "name": p["name"], "points": p["points"]} for pid, p in players],
                 "joining_open": not state["joining_closed"],
+                "vote": (
+                    {
+                        "kind": state["vote"]["kind"],
+                        "open": state["vote"]["open"],
+                        "count": len(state["vote"]["votes"]),
+                        "entries": len(state["vote"]["entries"]),
+                        "result": state["vote"].get("result"),
+                    }
+                    if state["vote"]
+                    else None
+                ),
                 "save_problem": save_problem,
                 "photos": [
                     {
@@ -1805,6 +1896,14 @@ def host_remove_player():
                 ph["status"] = "hidden"
         if state["poll"]:
             state["poll"]["answers"].pop(pid, None)
+        if state["vote"] and state["vote"]["open"]:
+            state["vote"]["votes"].pop(pid, None)
+            removed_keys = {e["key"] for e in state["vote"]["entries"] if e["pid"] == pid}
+            state["vote"]["entries"] = [e for e in state["vote"]["entries"] if e["pid"] != pid]
+            # Votes for their entries no longer count either.
+            state["vote"]["votes"] = {
+                v: k for v, k in state["vote"]["votes"].items() if k not in removed_keys
+            }
         if (state["mascot_line"] or {}).get("pid") == pid:
             state["mascot_line"] = None
         save()
@@ -1820,6 +1919,91 @@ def host_joining():
         state["joining_closed"] = not open_
         save()
     return jsonify({"ok": True, "open": open_})
+
+
+@app.post("/api/vote")
+def api_vote():
+    """A guest votes for one entry. They can change their vote until it closes."""
+    data = request.get_json(silent=True) or {}
+    pid, key = data.get("pid"), data.get("key")
+    with lock:
+        get_player(pid)
+        vote = state["vote"]
+        if not vote or not vote["open"]:
+            return jsonify({"error": "The vote has closed."}), 400
+        entry = next((e for e in vote["entries"] if e["key"] == key), None)
+        if not entry:
+            return jsonify({"error": "That isn't one of the choices."}), 400
+        if entry["pid"] == pid:
+            return jsonify({"error": "Nice try! Vote for someone else's."}), 400
+        vote["votes"][pid] = key
+        save()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/host/vote")
+def host_vote_start():
+    """Start a vote: {"kind": "photo" or "haiku", "bonus": points for the winner}."""
+    check_host()
+    data = request.get_json(silent=True) or {}
+    kind = data.get("kind")
+    if kind not in VOTE_KINDS:
+        return jsonify({"error": "Pick photo or haiku."}), 400
+    try:
+        bonus = int(data.get("bonus", 5))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Bonus must be a whole number."}), 400
+    with lock:
+        entries = vote_entries(kind)
+        if len(entries) < 2:
+            return jsonify({"error": f"Need at least two {kind}s to vote on."}), 400
+        if state["vote"]:
+            state["vote_log"].append(state["vote"])
+        state["vote"] = {
+            "id": uuid.uuid4().hex[:6],
+            "kind": kind,
+            "entries": entries,
+            "votes": {},  # voter pid -> entry key
+            "bonus": max(0, bonus),
+            "open": True,
+            "t": time.time(),
+        }
+        save()
+    return jsonify({"ok": True, "entries": len(entries)})
+
+
+@app.post("/api/host/vote/<action>")
+def host_vote_action(action):
+    """close: count the votes, give the winner(s) the bonus, show them on the TV.
+    clear: take the vote off the TV."""
+    check_host()
+    if action not in ("close", "clear"):
+        return jsonify({"error": "Unknown action."}), 400
+    with lock:
+        vote = state["vote"]
+        if not vote:
+            return jsonify({"error": "No vote running."}), 400
+        if action == "clear":
+            state["vote_log"].append(vote)
+            state["vote"] = None
+        elif vote["open"]:
+            counts = {}
+            for key in vote["votes"].values():
+                counts[key] = counts.get(key, 0) + 1
+            top = max(counts.values(), default=0)
+            # Everyone tied for first wins (each player is paid once, even with two winning photos).
+            winners = [dict(e, votes=top) for e in vote["entries"] if top and counts.get(e["key"]) == top]
+            for winner_pid in dict.fromkeys(w["pid"] for w in winners):
+                if winner_pid in state["players"] and vote["bonus"]:
+                    add_event(winner_pid, f"🏆 Won the vote for {VOTE_KINDS[vote['kind']]}", vote["bonus"])
+            vote["result"] = {
+                "winners": [{k: w[k] for k in ("name", "url", "lines", "votes") if k in w} for w in winners],
+                "total": len(vote["votes"]),
+            }
+            vote["open"] = False
+            vote["closed_at"] = time.time()
+        save()
+    return jsonify({"ok": True, "result": (state["vote"] or {}).get("result")})
 
 
 @app.post("/api/host/reset")

@@ -42,6 +42,21 @@
 </section>
 
 <section>
+  <h2>Vote: best of the night</h2>
+  <div class="row">
+    <button id="votephoto">Vote: best photo</button>
+    <button id="votehaiku">Vote: best haiku</button>
+    <label>Winner gets <input id="votebonus" type="number" value="5" min="0" style="width:60px"> pts</label>
+  </div>
+  <div class="row">
+    <span class="dim-t" id="votestate">No vote running</span>
+    <button id="voteclose">Close vote &amp; show winner</button>
+    <button class="dim" id="voteclear">Clear from TV</button>
+  </div>
+  <div class="row"><span class="dim-t">Good around 11:30. Phones get a ballot (no voting for yourself); the TV shows how many have voted, then the winner with confetti.</span></div>
+</section>
+
+<section>
   <h2>Moments</h2>
   <div class="row">
     <button id="icons">Icon match</button><button class="dim" id="iconsend">End icon match</button>
@@ -130,6 +145,10 @@ async function load() {
   document.querySelectorAll('.ph').forEach(el => el.onclick = () => call('/api/host/photo', { id: el.dataset.id, status: el.dataset.s === 'visible' ? 'hidden' : 'visible' }));
 
   $('#joining').checked = d.joining_open;
+  const v = d.vote;
+  $('#votestate').textContent = !v ? 'No vote running'
+    : v.open ? `OPEN: best ${v.kind} · ${v.count} vote${v.count === 1 ? '' : 's'} · ${v.entries} to choose from`
+    : `Closed: ${v.result.winners.length ? v.result.winners.map(w => w.name + ' (' + w.votes + ')').join(', ') + ' won' : 'no votes'}`;
   // Red banner if the server had trouble with the save file (see save() in app.py).
   $('#saveproblem').hidden = !d.save_problem;
   $('#saveproblem').textContent = d.save_problem ? '⚠️ ' + d.save_problem : '';
@@ -159,6 +178,10 @@ $('#closepoll').onclick = () => call('/api/host/poll/close');
 $('#clearpoll').onclick = () => call('/api/host/poll/clear');
 $('#icons').onclick = () => call('/api/host/icons/start');
 $('#iconsend').onclick = () => call('/api/host/icons/clear');
+$('#votephoto').onclick = () => call('/api/host/vote', { kind: 'photo', bonus: +$('#votebonus').value });
+$('#votehaiku').onclick = () => call('/api/host/vote', { kind: 'haiku', bonus: +$('#votebonus').value });
+$('#voteclose').onclick = () => call('/api/host/vote/close');
+$('#voteclear').onclick = () => call('/api/host/vote/clear');
 $('#joining').onchange = () => call('/api/host/joining', { open: $('#joining').checked });
 $('#flash').onclick = () => call('/api/host/flash', { seconds: +$('#fsec').value, bonus: +$('#fbonus').value });
 // Both finales hide everyone's cards, so ask first (easy to tap by accident).

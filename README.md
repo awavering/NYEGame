@@ -105,6 +105,11 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 
 - **Poll**: ask everyone at once (presets from `poll_presets`, or type your own).
   Results show on the TV as bars, a number summary, or word chips.
+- **Vote: best of the night**: "Vote: best photo" or "Vote: best haiku" puts a ballot on every
+  phone (up to the 24 newest photos on the TV, or tonight's haikus without names). Nobody can
+  vote for their own, and they can change their vote until you close it. The TV shows how many
+  have voted (not who's ahead). **Close vote & show winner** gives the winner the bonus (ties all
+  win) and shows them on the TV with confetti for 30 seconds. Good around 11:30.
 - **Icon match**: gives pairs of players the same emoji; they find each other.
 - **Flash QR**: puts a timed QR code on the TV; anyone who scans it in time gets bonus points.
 - **Midnight**: happens by itself. In the last minute the TV shows a giant countdown, then

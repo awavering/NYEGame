@@ -114,6 +114,14 @@
   .slide img { width:100%; height:min(56vh,32vw); object-fit:cover; border-radius:10px; display:block; transition:opacity .5s; }
   .slide b { display:block; font-size:clamp(18px,2vw,34px); padding-top:8px; }
 
+  /* best-of vote: thumbnails while open, the winner when closed */
+  .vthumbs { display:flex; flex-wrap:wrap; justify-content:center; gap:1vw; margin-top:3vh; max-width:80vw; }
+  .vthumbs img { height:13vh; width:13vh; object-fit:cover; border-radius:12px; box-shadow:0 8px 20px rgba(0,0,0,.5); }
+  .winners { display:flex; justify-content:center; gap:3vw; flex-wrap:wrap; margin-top:3vh; }
+  .winners .slide img { height:min(52vh,40vw); width:auto; max-width:60vw; object-fit:contain; }
+  .winnote { background:#fffdf4; color:#222; border-radius:18px; padding:4vh 4vw; transform:rotate(-1.5deg); box-shadow:0 20px 50px rgba(0,0,0,.6);
+             font-size:clamp(26px,3.2vw,64px); font-weight:700; font-style:italic; line-height:1.25; max-width:70vw; }
+  .winnote b { display:block; font-style:normal; font-size:clamp(16px,1.6vw,30px); color:#777; margin-top:2vh; }
   /* confetti: plain CSS pieces that fall and spin (no libraries) */
   #confetti { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:21; }
   #confetti i { position:absolute; top:-5vh; width:12px; height:22px; border-radius:3px; animation:fall linear infinite; }
@@ -479,6 +487,27 @@ setInterval(updateFlashInfo, 250);
 
 /* Pick what goes full screen, most important first. Returns a short "key" so we
    only redraw when it actually changes (redrawing restarts animations). */
+/* "Best of the night" vote. While open: a call to vote, how many have voted
+   (not who's ahead, so nobody just follows the crowd) and a peek at the photos.
+   Once the host closes it: the winner(s), big, with confetti. */
+function voteHtml(v) {
+  if (v.open) {
+    const peek = v.thumbs.length
+      ? `<div class="vthumbs">${v.thumbs.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>`
+      : `<p class="biglabel">${v.entries} haikus to choose from</p>`;
+    return `<h2>🗳️ Vote for the ${esc(v.label)} of the night!</h2>
+      <p class="biglabel">On your phone now · ${v.count} vote${v.count === 1 ? '' : 's'} so far</p>${peek}`;
+  }
+  const w = v.result.winners;
+  if (!w.length) return `<h2>🗳️ No votes this time</h2><p class="biglabel">Maybe next round!</p>`;
+  const tie = w.length > 1 ? ' (a tie!)' : '';
+  const votes = n => `${n} vote${n === 1 ? '' : 's'}`;
+  const shown = w.map(x => v.kind === 'photo'
+    ? `<div class="slide"><img src="${esc(x.url)}" alt=""><b>${esc(x.name)} · ${votes(x.votes)}</b></div>`
+    : `<div class="winnote">${(x.lines || []).map(esc).join('<br>')}<b>by ${esc(x.name)} · ${votes(x.votes)}</b></div>`).join('');
+  return `<h2>🏆 The ${esc(v.label)} of the night${tie}</h2><div class="winners">${shown}</div>`;
+}
+
 function chooseOverlay(d) {
   if (d.finale) return { key: 'finale' + d.finale_kind + JSON.stringify(d.leaderboard) + d.photo_total, html: finaleHtml(d), finale: true };
   const s = countdownSeconds();
@@ -494,6 +523,7 @@ function chooseOverlay(d) {
       <div class="meter"><div id="flashbar"></div></div>
       <p class="biglabel" id="flashinfo"></p>` };
   }
+  if (d.vote) { const html = voteHtml(d.vote); return { key: html, html, corner: d.vote.open, confetti: !d.vote.open }; }
   if (d.poll) { const html = pollHtml(d.poll); return { key: html, html, corner: true }; }
   if (d.icon) {
     const html = `<h2>🔍 Find your icon twin!</h2><div class="huge">${d.icon.found} / ${d.icon.total}</div><div class="biglabel">found each other</div>`;
@@ -653,7 +683,7 @@ async function tick() {
     if (o.flash) startFlashBar();
   }
   slidePhotos = d.finale_photos.length ? d.finale_photos : slidePhotos;
-  confetti(!!o.finale);
+  confetti(!!o.finale || !!o.confetti);
   $('#cornerjoin').classList.toggle('show', !!o.corner);
   playSpotlight();   // in case one was waiting for an overlay to finish
 }
