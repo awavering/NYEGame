@@ -1213,3 +1213,53 @@ def test_crash_gives_phones_a_readable_message(make_player, monkeypatch):
     finally:
         game.app.config["PROPAGATE_EXCEPTIONS"] = None
     assert r.status_code == 500 and r.get_json()["error"] == "Something went wrong on our end. Try again."
+
+
+# ---------------------------------------------------------------- haiku card
+
+
+def test_haiku_is_saved_as_three_lines(make_player):
+    ann = make_player("Ann")
+    ann.give("haiku")
+    r = ann.respond(
+        "haiku",
+        answer=[
+            "  Cold breath on the porch ",
+            "Neighbors count down through the glass",
+            "One spark, then a year",
+        ],
+    )
+    assert r.get_json()["points_earned"] == 2
+    with game.lock:
+        assert game.state["history"][-1]["answer"] == (
+            "Cold breath on the porch / Neighbors count down through the glass / One spark, then a year"
+        )
+
+
+@pytest.mark.parametrize(
+    "answer", [None, "one line only", ["one", "two"], ["one", "", "three"], ["a", "b", "c", "d"], {"a": 1}]
+)
+def test_haiku_needs_exactly_three_lines(make_player, answer):
+    ann = make_player("Ann")
+    ann.give("haiku")
+    r = ann.respond("haiku", answer=answer)
+    assert r.status_code == 400 and r.get_json()["error"] == "A haiku needs all three lines."
+
+
+def test_haiku_lines_are_capped(make_player):
+    ann = make_player("Ann")
+    ann.give("haiku")
+    ann.respond("haiku", answer=["x" * 500, "y", "z"])
+    with game.lock:
+        assert game.state["history"][-1]["answer"] == "x" * game.HAIKU_LINE_CHARS + " / y / z"
+
+
+def test_who_said_it_can_quote_a_haiku(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    bob.give("haiku")
+    bob.respond(
+        "haiku", answer=["Snow on the dog's nose", "She barks at the fireworks", "Then naps through midnight"]
+    )
+    deal_who_said_it(ann)
+    assert ann.me()["card"]["quote"].startswith("Snow on the dog's nose / ")

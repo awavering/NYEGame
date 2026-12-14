@@ -37,6 +37,7 @@ picture from `pages/assets/` above the prompt.
 | `timer` | Start button, countdown, Done unlocks after `minutes` |
 | `gforce` | 10-second accelerometer test |
 | `light` | live camera with a brightness meter, then snap a photo |
+| `haiku` | three lines with the 5-7-5 rules, a live (rough) syllable count per line, and a warning if a line looks off; they can send it anyway |
 | `who_said_it` | another guest's answer and a button per name; guess who wrote it (set `from`) |
 
 After editing, run `python tools/check_cards.py` to catch mistakes (duplicate ids, a missing

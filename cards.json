@@ -109,8 +109,12 @@
       "placeholder": "Your resolution",
       "weights": { "early": 0.5, "mid": 1, "late": 2 } },
 
+    { "id": "haiku", "category": "Creative", "type": "haiku", "points": 2,
+      "prompt": "Write a haiku about 2026, New Year's Eve, or 2027",
+      "hint": "Look back on a moment from 2026, catch one from tonight, or imagine one in 2027." },
+
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
-      "from": ["crispy", "my_talent", "my_2026", "my_midnight_song", "my_resolution"],
+      "from": ["crispy", "my_talent", "my_2026", "my_midnight_song", "my_resolution", "haiku"],
       "prompt": "Who wrote this answer?",
       "hint": "Another guest typed this tonight. Guess who it was." },
 

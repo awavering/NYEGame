@@ -30,6 +30,7 @@ CARD_TYPES = {
     "gforce",
     "light",
     "who_said_it",
+    "haiku",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
@@ -222,8 +223,8 @@ def validate(data, assets_dir=None):
         for source in sources if isinstance(sources, list) else []:
             if source not in types_by_id:
                 errors.append(f'card #{i + 1}: "from" names "{source}", but there is no card with that id.')
-            elif types_by_id[source] != "text":
-                errors.append(f'card #{i + 1}: "from" names "{source}", which is not a text card.')
+            elif types_by_id[source] not in ("text", "haiku"):
+                errors.append(f'card #{i + 1}: "from" names "{source}", which is not a text or haiku card.')
 
     for i, card in enumerate(cards):
         if not isinstance(card, dict) or card.get("grade") != "average_answer":
