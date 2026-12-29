@@ -555,6 +555,9 @@ def test_who_said_it_shows_the_quote_but_not_the_answer(make_player):
     card = ann.me()["card"]
     assert card["quote"] == "Learn the banjo"
     assert card["asked"] == "What's your 2027 resolution?"
+    assert (
+        card["prompt"] == "Who answered “What's your 2027 resolution?” like this?"
+    )  # the question, in the title
     assert sorted(card["choices"]) == ["Bob", "Cat"]  # never Ann herself
     assert "author" not in card and "Bob" not in json.dumps({k: v for k, v in card.items() if k != "choices"})
 
@@ -1869,3 +1872,16 @@ def test_old_party_extras_are_gone(client, host):
     ):
         assert client.post(path, json={}, headers=host).status_code == 404, path
     assert client.get("/f/abc").status_code == 404
+
+
+def test_new_about_you_cards_can_be_quoted(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    bob.give("my_never_eat")
+    assert bob.respond("my_never_eat", answer="Olives").get_json()["points_earned"] == 1
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    assert (
+        card["quote"] == "Olives"
+        and card["prompt"] == "Who answered “What's a food you'll never eat?” like this?"
+    )

@@ -129,6 +129,10 @@ def edited(mutate):
         (lambda d: d["settings"].update(skip_wait_seconds=-5), '"skip_wait_seconds" must be a number'),
         (lambda d: d.update(cards=[]), "non-empty list"),
         (lambda d: d["cards"][0].update(type="poll", options=["Only one"]), "poll cards need"),
+        (
+            lambda d: d["cards"][0].update(prompt="Who said {asked}?"),
+            "{asked} only works on who_said_it cards",
+        ),
         (lambda d: d["cards"][0].update(type="poll"), "poll cards need"),
         (lambda d: d["cards"][0].update(type="poll", options=["Yes", "x" * 31]), "up to 30 characters"),
         (lambda d: d["cards"][0].update(type="text", options=["A", "B"]), "only poll cards have options"),

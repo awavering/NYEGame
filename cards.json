@@ -99,13 +99,49 @@
       "placeholder": "Your resolution",
       "weights": { "early": 0.5, "mid": 1, "late": 2 } },
 
+    { "id": "my_never_eat", "category": "About you", "type": "text", "points": 1, "max_words": 8,
+      "prompt": "What's a food you'll never eat?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "A food" },
+
+    { "id": "my_first_job", "category": "About you", "type": "text", "points": 1, "max_words": 8,
+      "prompt": "What was your first job?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "Your first job" },
+
+    { "id": "my_top_song", "category": "About you", "type": "text", "points": 1, "max_words": 8,
+      "prompt": "What song did you play the most this year?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "Song and artist" },
+
+    { "id": "my_new_place", "category": "About you", "type": "text", "points": 1, "max_words": 8,
+      "prompt": "Where did you go for the first time in 2026?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "A place" },
+
+    { "id": "my_kid_dream", "category": "About you", "type": "text", "points": 1, "max_words": 8,
+      "prompt": "What did you want to be when you were a kid?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "Your dream job" },
+
+    { "id": "my_new_skill", "category": "About you", "type": "text", "points": 1, "max_words": 8,
+      "prompt": "What's a skill you want to learn in 2027?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "A skill" },
+
+    { "id": "my_best_buy", "category": "About you", "type": "text", "points": 1, "max_words": 8,
+      "prompt": "What's the best thing you bought this year?",
+      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "placeholder": "The thing you bought" },
+
     { "id": "haiku", "category": "Creative", "type": "haiku", "points": 3,
       "prompt": "Write a haiku about 2026, New Year's Eve, or 2027",
       "hint": "Write about something from 2026, something from tonight, or something you want in 2027." },
 
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
-      "from": ["crispy", "my_talent", "my_2026", "my_resolution", "haiku"],
-      "prompt": "Who wrote this answer?",
+      "from": ["crispy", "my_talent", "my_2026", "my_resolution", "my_never_eat", "my_first_job",
+               "my_top_song", "my_new_place", "my_kid_dream", "my_new_skill", "my_best_buy", "haiku"],
+      "prompt": "Who answered “{asked}” like this?",
       "hint": "Another guest typed this tonight. Guess who it was." },
 
     { "id": "ask_changed_mind", "category": "Social", "type": "confirm", "points": 1,
