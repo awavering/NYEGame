@@ -722,6 +722,7 @@ def public_card(p):
         "min_words": card.get("min_words"),  # word limits for some text cards
         "max_words": card.get("max_words"),
         "claim_bonus": card.get("claim_bonus"),  # label for an honor-system +1 checkbox
+        "target": card.get("target"),  # compass cards: the place to point at
         "started_at": cur.get("started_at"),
     }
     if card["type"] == "timer" and cur.get("started_at"):
@@ -1130,6 +1131,25 @@ def api_respond():
             if time.time() < cur["started_at"] + card["minutes"] * 60:
                 return jsonify({"error": "Not yet! The timer is still running."}), 400
 
+        if t == "compass":
+            # The phone works out how far off the guest was, in degrees (0 to
+            # 180), from its own location and compass. Their location never
+            # leaves the phone: only this number is sent.
+            try:
+                off = float(answer)
+            except (TypeError, ValueError):
+                off = -1
+            if not 0 <= off <= 180:
+                return jsonify({"error": "Point your phone and tap Lock it in first."}), 400
+            off = round(off)
+            answer = str(off)
+            target = card.get("target", {}).get("name", "it")
+            if off <= COMPASS_BULLSEYE:
+                bonus = 2
+                note = f"Bullseye! Only {off}° off {target}. +2 bonus!"
+            else:
+                note = f"You were {off}° off {target}."
+
         if t == "haiku":
             # The phone sends the three lines as a list. Syllables are only
             # counted on the phone (counting them is guesswork, so the phone
@@ -1310,6 +1330,7 @@ def shrink_photo(stream):
     return img
 
 
+COMPASS_BULLSEYE = 15  # degrees: this close to the target earns a +2 bonus (indoor compasses wobble)
 HAIKU_LINE_CHARS = 50  # per line; a 7-syllable line is rarely over 40 characters
 
 

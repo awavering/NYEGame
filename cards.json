@@ -190,9 +190,11 @@
       "prompt": "Send Albert $1 ({albert_handle}). Press Done once it's sent.",
       "tv_line": "💸 {name} sent Albert $1. A true patron of the arts." },
 
-    { "id": "brightest_light", "category": "Sensors", "type": "light", "camera": "environment", "points": 2,
-      "prompt": "Find the brightest light in the house with your camera",
-      "hint": "Point the camera around, then tap Snap on the brightest spot you find." },
+    { "id": "times_square", "category": "Sensors", "type": "compass", "points": 2, "once": true,
+      "prompt": "Point the top of your phone toward Times Square",
+      "hint": "Hold it flat, face where you think the ball drops, and lock it in. No peeking at a map!",
+      "target": { "name": "Times Square", "lat": 40.758, "lng": -73.9855 },
+      "tv_line": "🧭 {name} pointed toward Times Square and was off by {answer}°" },
 
     { "id": "gforce", "category": "Sensors", "type": "gforce", "points": 2,
       "prompt": "Record the highest G force on your phone",

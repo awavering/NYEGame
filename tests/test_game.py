@@ -1765,3 +1765,35 @@ def test_archive_recap(client, host, make_player):
         ann_row["tasks"] == 2 and ann_row["best_streak"] == 2 and ann_row["favorite"] in ("Social", "Drinks")
     )
     assert "secret answer" not in json.dumps(recap)  # the recap never shows answers
+
+
+# ---------------------------------------------------------------- compass: point to Times Square
+
+
+@pytest.mark.parametrize(
+    "off, points, note",
+    [
+        ("12", 4, "Bullseye! Only 12° off Times Square. +2 bonus!"),
+        ("47.6", 2, "You were 48° off Times Square."),
+    ],
+)
+def test_compass_is_scored_by_how_far_off(client, make_player, off, points, note):
+    ann = make_player("Ann")
+    ann.give("times_square")
+    r = ann.respond("times_square", answer=off).get_json()
+    assert r["points_earned"] == points and r["note"] == note
+    assert client.get("/api/tv").get_json()["moments"][-1]["text"].endswith(f"off by {round(float(off))}°")
+
+
+@pytest.mark.parametrize("answer", [None, "", "north", "-5", "181"])
+def test_compass_needs_a_reading(make_player, answer):
+    ann = make_player("Ann")
+    ann.give("times_square")
+    r = ann.respond("times_square", answer=answer)
+    assert r.status_code == 400 and "Lock it in" in r.get_json()["error"]
+
+
+def test_compass_card_sends_its_target_to_the_phone(make_player):
+    ann = make_player("Ann")
+    ann.give("times_square")
+    assert ann.me()["card"]["target"] == {"name": "Times Square", "lat": 40.758, "lng": -73.9855}

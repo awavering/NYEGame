@@ -86,6 +86,11 @@ def edited(mutate):
         (lambda d: d["cards"][0].update(type="photo", claim_bonus="Yes"), '"claim_bonus" only works'),
         (lambda d: d["cards"][0].update(tv_line="{name} did {thing}"), "can only use {name} and {answer}"),
         (lambda d: d["cards"][0].update(tv_line=""), '"tv_line" must be a sentence'),
+        (lambda d: d["cards"][0].update(type="compass"), 'compass needs "target"'),
+        (
+            lambda d: d["cards"][0].update(type="compass", target={"name": "X", "lat": 95, "lng": 0}),
+            'compass needs "target"',
+        ),
         (
             lambda d: d["settings"].update(auto_vote_minutes=10, auto_vote_open_minutes=15),
             "would run past midnight",

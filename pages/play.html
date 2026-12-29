@@ -298,7 +298,7 @@ function drawCard() {
   const body = $('#body');
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
      secret_qr: cardSecret, timer: cardTimer, gforce: cardGforce, light: cardLight,
-     who_said_it: cardWhoSaidIt, haiku: cardHaiku }[c.type] || cardConfirm)(c, body);
+     who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass }[c.type] || cardConfirm)(c, body);
   // Move focus to the new card's title, so a screen reader reads the new task
   // instead of staying on the button that was just pressed (which is gone).
   $('#cardtitle').focus({ preventScroll: true });
@@ -372,6 +372,70 @@ function wordProblem(text, c) {
   if (high && n > high) return high === 1 ? `That's ${n} words. Keep it to one word, no spaces.` : `That's ${n} words. Trim it to ${high}.`;
   if (low && n < low) return `That's ${n} ${words}. It needs at least ${low}.`;
   return '';
+}
+
+/* compass: point the top of the phone at a place (Times Square).
+   The phone needs its location (to know which way the place is from here)
+   and its compass (to know which way it's facing). It never shows an arrow,
+   since that would give the answer away. Only "how many degrees off" is sent
+   to the server: the location stays on this phone. */
+function cardCompass(c, body) {
+  body.innerHTML = `<p class="small">Uses your location and compass. Your location stays on this phone.</p>
+    <div class="big-num" id="cstat">🧭</div>
+    <button class="big" id="cstart">Start the compass</button>
+    <button class="big" id="clock" hidden>Lock it in</button>`;
+  let heading = null, bearing = null;
+  // iPhones report degrees from north directly; Android gives "alpha" on an
+  // absolute (north-based) event, counted the other way round.
+  const onOrient = (e) => {
+    if (typeof e.webkitCompassHeading === 'number') heading = e.webkitCompassHeading;
+    else if (e.absolute && e.alpha != null) heading = (360 - e.alpha) % 360;
+  };
+  const stop = () => {
+    window.removeEventListener('deviceorientationabsolute', onOrient);
+    window.removeEventListener('deviceorientation', onOrient);
+  };
+  $('#cstart').onclick = async () => {
+    if (!navigator.geolocation || typeof DeviceOrientationEvent === 'undefined')
+      return setMsg("This phone can't do the compass. You can skip this one.");
+    // iPhones ask permission for the compass, and only after a tap like this one.
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const p = await DeviceOrientationEvent.requestPermission().catch(() => 'denied');
+      if (p !== 'granted') return setMsg('Compass access was not allowed. You can skip this one.');
+    }
+    window.addEventListener('deviceorientationabsolute', onOrient);
+    window.addEventListener('deviceorientation', onOrient);
+    $('#cstat').textContent = 'Finding you…';
+    navigator.geolocation.getCurrentPosition(pos => {
+      bearing = bearingTo(pos.coords.latitude, pos.coords.longitude, c.target.lat, c.target.lng);
+      $('#cstat').textContent = 'Ready: aim and lock it in';
+      $('#cstart').hidden = true;
+      $('#clock').hidden = false;
+    }, () => {
+      $('#cstat').textContent = '🧭';
+      setMsg(`Location was not allowed, so the game can't tell which way ${c.target.name} is. You can skip this one.`);
+    }, { timeout: 15000, maximumAge: 600000 });
+  };
+  $('#clock').onclick = async () => {
+    if (heading == null) return setMsg('No compass reading yet. Wave your phone in a figure 8, then try again.');
+    stop();
+    $('#clock').disabled = true;
+    const r = await respond('done', degreesOff(bearing, heading).toFixed(0));
+    if (r.error) $('#clock').disabled = false;
+  };
+}
+
+// Direction (degrees from north) from one place to another: the standard
+// great-circle "initial bearing" formula.
+function bearingTo(lat1, lng1, lat2, lng2) {
+  const rad = d => d * Math.PI / 180;
+  const y = Math.sin(rad(lng2 - lng1)) * Math.cos(rad(lat2));
+  const x = Math.cos(rad(lat1)) * Math.sin(rad(lat2)) - Math.sin(rad(lat1)) * Math.cos(rad(lat2)) * Math.cos(rad(lng2 - lng1));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+// How far apart two directions are, 0 to 180 (350° and 10° are 20° apart).
+function degreesOff(a, b) {
+  return Math.abs(((a - b) % 360 + 540) % 360 - 180);
 }
 
 /* haiku: three lines of 5, 7 and 5 syllables.
