@@ -173,7 +173,9 @@ go back to the points below.
 Without flat points, points should match effort. Text answers and "Done" buttons can't be
 checked, so they're worth 1. Photos, drawings and sensor challenges are worth 2 to 5. Skipping is free once,
 but a second skip in a row waits `skip_wait_seconds` (default 20). Doing a card ends the
-wait. Without this, the best strategy is to skip everything hard and tap through the easy cards.
+wait. **For the party it's 0: guests can skip as often as they like.** Set it back to 20 if
+people start skipping everything hard to tap through the easy cards (the pulse panel's
+"skipped more than done" list will show it).
 
 ## Past games
 
