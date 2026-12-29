@@ -91,6 +91,11 @@ adds the night's stats: haikus written, votes cast, the busiest hour and the mos
 `tv_line` to a card that "Who said it?" quotes: the checker refuses, because it would give the
 quiz away.
 
+**Hashtags:** `"hashtag": true` on a text card turns the answer into a hashtag by itself:
+"finally learn guitar" becomes **#FinallyLearnGuitar**. The phone shows "Shows up as …" while
+the guest types. Guidance for word limits: use `"max_words": 8` for short answers (still fits
+the TV), and keep exact counts for cards where the constraint is the game.
+
 **Honor-system bonus:** `"claim_bonus": "I guessed it before asking"` on a text or number card
 adds a checkbox with that label. Ticking it earns +1. Nobody checks; it's a party.
 

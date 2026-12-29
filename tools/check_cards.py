@@ -145,6 +145,9 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
             for name in PLACEHOLDER_RE.findall(line):
                 if name not in ("name", "answer"):
                     errors.append(f'{where}: "tv_line" can only use {{name}} and {{answer}}, not {{{name}}}.')
+    # "hashtag": true turns a text answer into a hashtag (#LikeThis) by itself.
+    if "hashtag" in card and (ctype != "text" or not isinstance(card["hashtag"], bool)):
+        errors.append(f'{where}: "hashtag" only works on text cards, as true or false.')
     # "claim_bonus": a checkbox label; ticking it earns +1 (honor system).
     if "claim_bonus" in card and (
         ctype not in ("text", "number") or not isinstance(card["claim_bonus"], str)
