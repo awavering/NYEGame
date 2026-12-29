@@ -475,7 +475,7 @@ def test_answering_the_crispy_card_puts_crispy_on_the_tv(client, make_player):
     ann = make_player("Ann")
     ann.give("crispy")
     reply = ann.respond("crispy", answer="Where are the snacks?").get_json()
-    assert reply["note"] == "Look at the TV!" and reply["points_earned"] == 1
+    assert reply["note"] == "Crispy will say it on the TV." and reply["points_earned"] == 1
     line = client.get("/api/tv").get_json()["mascot_line"]
     assert line["text"] == "Where are the snacks?" and line["name"] == "Ann"
 
@@ -991,7 +991,7 @@ def test_crash_gives_phones_a_readable_message(make_player, monkeypatch):
         r = ann.client.get("/api/me", query_string={"pid": ann.pid})
     finally:
         game.app.config["PROPAGATE_EXCEPTIONS"] = None
-    assert r.status_code == 500 and r.get_json()["error"] == "Something went wrong on our end. Try again."
+    assert r.status_code == 500 and r.get_json()["error"] == "Something went wrong. Please try again."
 
 
 # ---------------------------------------------------------------- haiku card
@@ -1056,7 +1056,7 @@ def test_card_with_a_tv_line_goes_on_the_tv(client, make_player):
     ann.give("resolution_2027")
     ann.respond("resolution_2027", answer="#RunTheMarathon")
     (m,) = tv_moments(client)
-    assert m["kind"] == "line" and m["text"] == "🎯 2027 resolution, spotted by Ann: #RunTheMarathon"
+    assert m["kind"] == "line" and m["text"] == "🎯 Ann heard this 2027 resolution: #RunTheMarathon"
 
 
 def test_tv_line_is_safe_with_braces_in_the_answer(client, make_player):
@@ -1194,7 +1194,7 @@ def test_photo_vote_from_start_to_winner(client, host, make_player):
 
     # Can't vote for your own; can change your vote while it's open.
     r = ann.client.post("/api/vote", json={"pid": ann.pid, "key": ann_key})
-    assert r.status_code == 400 and "someone else" in r.get_json()["error"]
+    assert r.status_code == 400 and "your own" in r.get_json()["error"]
     assert [e["mine"] for e in ann.me()["vote"]["entries"] if e["key"] == ann_key] == [True]
     for voter, key in [(ann, bob_key), (bob, ann_key), (cat, ann_key), (cat, bob_key), (cat, ann_key)]:
         assert voter.client.post("/api/vote", json={"pid": voter.pid, "key": key}).status_code == 200
@@ -1594,8 +1594,8 @@ def test_compass_card_sends_its_target_to_the_phone(make_player):
 @pytest.mark.parametrize(
     "tilt, points, note",
     [
-        ("8", 4, "Smooth as silk! You never tipped it more than 8°. +1 bonus!"),
-        ("19.6", 3, "Not a drop spilled! Your biggest wobble was 20°."),
+        ("8", 4, "Nice and steady! You never tipped it more than 8°. +1 bonus!"),
+        ("19.6", 3, "No spills! The most you tipped it was 20°."),
     ],
 )
 def test_champagne_carry(client, make_player, tilt, points, note):
@@ -1690,7 +1690,7 @@ def test_ticker_gets_public_details_only(client, make_player):
     ann.upload("duplo")
     feed = client.get("/api/tv").get_json()["feed"]
     by_prompt = {f["prompt"][:20]: f for f in feed}
-    assert any(f["detail"] == "🎯 2027 resolution, spotted by Ann: #LearnGuitar" for f in feed)
+    assert any(f["detail"] == "🎯 Ann heard this 2027 resolution: #LearnGuitar" for f in feed)
     assert all("secret juggling" not in json.dumps(f) for f in feed)  # About-you answers stay private
     assert any(f["photo"] for f in feed) and not all(f["photo"] for f in feed)
     assert by_prompt
@@ -1721,7 +1721,7 @@ def test_a_great_result_is_a_tv_shout_out_not_points(flat, client, make_player):
     ann.give("times_square")
     r = ann.respond("times_square", answer="12").get_json()
     assert r["points_earned"] == 1
-    assert r["note"] == "Bullseye! Only 12° off Times Square. You're on the TV! 📺"
+    assert r["note"] == "Bullseye! Only 12° off Times Square. You'll be shown on the TV."
     moments = client.get("/api/tv").get_json()["moments"]
     assert [m["text"] for m in moments] == [
         "🎯 Bullseye! Ann pointed within 12° of Times Square"

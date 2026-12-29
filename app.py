@@ -793,7 +793,7 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, br
         points = card.get("points", 1) + bonus
     shout_out = flat and result == "done" and brag and bonus > 0
     if shout_out and note:
-        note = BONUS_SUFFIX.sub("", note) + " You're on the TV! 📺"
+        note = BONUS_SUFFIX.sub("", note) + " You'll be shown on the TV."
     p["points"] += points
     p["seen"][card["id"]] = result
     if result == "done":
@@ -1072,7 +1072,7 @@ def api_respond():
         if action == "decline":
             wait = skip_wait(p)
             if wait:
-                return jsonify({"error": f"Give this one a try! You can skip again in {wait}s."}), 400
+                return jsonify({"error": f"You can skip again in {wait}s."}), 400
             p["skip_ready_at"] = time.time() + settings().get("skip_wait_seconds", 20)
             return jsonify(finish(pid, card, "declined"))
 
@@ -1080,7 +1080,7 @@ def api_respond():
         bonus, note, brag = 0, None, None  # brag: a great result, as a sentence for the TV
         name = p["name"]
         if t in ("photo", "draw", "light"):
-            return jsonify({"error": "Use the upload for this one."}), 400
+            return jsonify({"error": "This one needs a photo."}), 400
 
         if t == "timer":
             if not cur.get("started_at"):
@@ -1103,17 +1103,17 @@ def api_respond():
                 if value <= SMOOTH_CARRY_DEGREES:
                     bonus, note = (
                         1,
-                        f"Smooth as silk! You never tipped it more than {round(value)}°. +1 bonus!",
+                        f"Nice and steady! You never tipped it more than {round(value)}°. +1 bonus!",
                     )
-                    brag = f"🥂 Smooth as silk! {name} carried the champagne without tipping it past {round(value)}°"
+                    brag = f"🥂 {name} carried the champagne without tipping it more than {round(value)}°"
                 else:
-                    note = f"Not a drop spilled! Your biggest wobble was {round(value)}°."
+                    note = f"No spills! The most you tipped it was {round(value)}°."
             elif t == "face_down":
                 # How long it stayed face down; must be the whole time.
                 if value < card.get("seconds", 60):
                     return jsonify({"error": "That wasn't the whole time yet. Try again!"}), 400
                 answer = str(round(value))
-                note = "A whole minute without your phone. Impressive!"
+                note = "You went a whole minute without your phone."
             else:
                 # When they stopped the clock, in seconds.
                 if not 0 < value < 120:
@@ -1158,7 +1158,7 @@ def api_respond():
             if len(lines) != 3 or not all(lines):
                 return jsonify({"error": "A haiku needs all three lines."}), 400
             answer = " / ".join(lines)  # stored and quoted as "line one / line two / line three"
-            note = "Beautiful. 🌸 Look at the TV!"
+            note = "Thanks! Your haiku will be shown on the TV."
             # Shown without the poet's name: haikus are also "Who said it?" quotes.
             add_moment(pid, "haiku", lines=lines)
 
@@ -1247,10 +1247,10 @@ def api_respond():
             if card.get("grade") == "minutes_to_midnight":
                 actual = hours_to_midnight() * 60
                 diff = abs(value - actual)
-                note = f"Actual: {round(actual)} min. You were off by {round(diff)}."
+                note = f"It's {round(actual)} minutes to midnight. You were off by {round(diff)}."
                 if diff <= 10:
                     bonus, note = 2, note + " Bonus +2!"
-                    brag = f"⏳ {name} knew exactly how close midnight is"
+                    brag = f"⏳ {name} guessed the minutes to midnight within 10"
             elif card.get("grade") == "average_answer":
                 actual, count = average_answer(card["of"])
                 if actual is None:  # only if answers vanished since dealing; just accept it
@@ -1278,7 +1278,7 @@ def api_respond():
             # This card writes the mascot's line: the TV shows it in a speech bubble
             # for MASCOT_LINE_SECONDS, or until the next guest answers this card.
             state["mascot_line"] = {"text": answer, "name": p["name"], "pid": pid, "t": time.time()}
-            note = "Look at the TV!"
+            note = "Crispy will say it on the TV."
         return jsonify(finish(pid, card, "done", answer=answer, bonus=bonus, note=note, brag=brag))
 
 
@@ -1378,7 +1378,7 @@ ACTIVE_SECONDS = 60  # a phone that checked in within this long counts as active
 STUCK_MINUTES = 20  # holding the same card this long suggests it's confusing or a bad fit
 PULSE_BUCKETS = 6  # the trend covers this many 10-minute slots (the last hour)
 # Refusals that aren't a sign of a confusing card, so they aren't counted.
-NOT_CONFUSION = ("That card has changed", "Give this one a try", "Use the upload")
+NOT_CONFUSION = ("That card has changed", "You can skip again", "This one needs a photo")
 
 
 def count_problem(kind, key, reason=None):
@@ -2055,7 +2055,7 @@ def api_vote():
         if not entry:
             return jsonify({"error": "That isn't one of the choices."}), 400
         if entry["pid"] == pid:
-            return jsonify({"error": "Nice try! Vote for someone else's."}), 400
+            return jsonify({"error": "You can't vote for your own."}), 400
         vote["votes"][pid] = key
         save()
     return jsonify({"ok": True})
@@ -2120,7 +2120,7 @@ def server_error(e):
         count_problem("server_errors", None)
     print(f"[server_error] {request.path}: {getattr(e, 'original_exception', e)!r}", file=sys.stderr)
     if request.path.startswith("/api/"):
-        return jsonify({"error": "Something went wrong on our end. Try again."}), 500
+        return jsonify({"error": "Something went wrong. Please try again."}), 500
     return e
 
 
