@@ -826,15 +826,18 @@ def test_who_said_it_only_quotes_answers_about_yourself(make_player):
 @pytest.mark.parametrize(
     "card_id, answer, error",
     [
-        ("talent", "can juggle knives", None),
-        ("talent", "can juggle four knives", "That's 4 words. Trim it to 3."),
+        ("talent", "can juggle four flaming knives at once", None),
+        (
+            "talent",
+            "can juggle four flaming knives at once while blindfolded",
+            "That's 9 words. Trim it to 8.",
+        ),
         ("best_2026", "saw eclipse from a canoe", None),
         ("best_2026", "saw the eclipse", "That's 3 words. It needs exactly 5."),
         ("best_2026", "saw the big eclipse from a canoe", "That's 7 words. It needs exactly 5."),
-        ("resolution_2027", "#FinallyLearnGuitar", None),
-        ("resolution_2027", "#Finally Learn Guitar", "That's 3 words. Keep it to one word, no spaces."),
-        ("my_2026", "road trip to the coast", None),
-        ("my_2026", "a road trip to the coast", "That's 6 words. Trim it to 5."),
+        ("resolution_2027", "finally learn guitar", None),
+        ("my_2026", "a road trip to the coast", None),
+        ("my_2026", "a long road trip to the coast with friends", "That's 9 words. Trim it to 8."),
     ],
 )
 def test_word_limits(make_player, card_id, answer, error):
@@ -1859,3 +1862,33 @@ def test_sensor_game_settings_reach_the_phone(make_player):
     ann.give("stop_clock")
     card = ann.me()["card"]
     assert (card["target_seconds"], card["hide_after"]) == (10, 3)
+
+
+# ---------------------------------------------------------------- automatic hashtags
+
+
+@pytest.mark.parametrize(
+    "typed, saved",
+    [
+        ("finally learn guitar", "#FinallyLearnGuitar"),
+        ("#Run the marathon!", "#RunTheMarathon"),
+        ("  read 52 books  ", "#Read52Books"),
+        ("#AlreadyAHashtag", "#AlreadyAHashtag"),
+        ("visit São Paulo", "#VisitSãoPaulo"),
+        ("less phone, more naps", "#LessPhoneMoreNaps"),
+    ],
+)
+def test_resolution_answers_become_hashtags(client, make_player, typed, saved):
+    ann = make_player("Ann")
+    ann.give("resolution_2027")
+    assert ann.respond("resolution_2027", answer=typed).status_code == 200
+    with game.lock:
+        assert game.state["history"][-1]["answer"] == saved
+    assert client.get("/api/tv").get_json()["moments"][-1]["text"].endswith(": " + saved)
+
+
+def test_hashtag_needs_some_words(make_player):
+    ann = make_player("Ann")
+    ann.give("resolution_2027")
+    r = ann.respond("resolution_2027", answer="!!! ###")
+    assert r.status_code == 400 and r.get_json()["error"] == "Type some words to turn into a hashtag."

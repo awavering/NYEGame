@@ -338,6 +338,7 @@ function cardText(c, body) {
   const limited = c.min_words || c.max_words;
   body.innerHTML = `<form id="ansform"><input type="${isNum ? 'number' : 'text'}" ${isNum ? 'inputmode="decimal"' : ''} ${range} id="ans" maxlength="60" placeholder="${esc(c.placeholder || 'Your answer')}" autocomplete="off" enterkeyhint="send">
     ${limited ? '<p class="words" id="words"></p>' : ''}
+    ${c.hashtag ? '<p class="words" id="tagpreview"></p>' : ''}
     ${c.claim_bonus ? `<label class="claim"><input type="checkbox" id="claim"> ${esc(c.claim_bonus)} (+1)</label>` : ''}
     <button class="big" id="send">Submit</button></form>`;
   if (limited) {
@@ -351,11 +352,26 @@ function cardText(c, body) {
     $('#ans').oninput = update;
     update();
   }
+  if (c.hashtag) {
+    // Show what the answer will look like; the server makes the same hashtag.
+    const prev = $('#ans').oninput;
+    const showTag = () => {
+      const tag = toHashtag($('#ans').value);
+      $('#tagpreview').textContent = tag.length > 1 ? 'Shows up as ' + tag : '';
+    };
+    $('#ans').oninput = () => { if (prev) prev(); showTag(); };
+  }
   onSubmit('#ansform', () => {
     const problem = limited && wordProblem($('#ans').value, c);
     if (problem) { setMsg(problem); return; }  // don't send; the server would refuse it anyway
     return respond('done', $('#ans').value, { claimed: !!$('#claim')?.checked });
   });
+}
+
+// "finally learn guitar" -> "#FinallyLearnGuitar". Same as to_hashtag() in app.py.
+function toHashtag(text) {
+  const words = text.match(/[\p{L}\p{N}]+/gu) || [];
+  return ('#' + words.map(w => w[0].toUpperCase() + w.slice(1)).join('')).slice(0, 61);
 }
 
 /* Word limits ("min_words" / "max_words" on a card). */

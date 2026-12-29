@@ -146,3 +146,26 @@ def test_tilt_and_face_down_maths(tmp_path):
         "tilt": [0, 20, 20, 28, 90],
         "down": [True, True, False, False, False],
     }
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_phone_hashtags_match_the_server(tmp_path):
+    """The live preview on the phone must show the same hashtag the server saves."""
+    play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
+    samples = [
+        "finally learn guitar",
+        "#Run the marathon!",
+        "  read 52 books  ",
+        "visit São Paulo",
+        "less phone, more naps",
+        "x" * 80,
+    ]
+    js = tmp_path / "tag.js"
+    js.write_text(
+        js_function(play, "toHashtag")
+        + f"console.log(JSON.stringify({json.dumps(samples)}.map(toHashtag)));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [game.to_hashtag(s) for s in samples]

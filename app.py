@@ -606,6 +606,14 @@ def pick_card(pid, first=False):
     return p["current"]
 
 
+def to_hashtag(text):
+    """ "finally learn guitar" -> "#FinallyLearnGuitar" (for cards with "hashtag": true).
+    Keeps letters and digits, capitalises each word, drops spaces and
+    punctuation. A "#" the guest typed is fine too. Same as toHashtag() in play.html."""
+    words = re.findall(r"[^\W_]+", str(text))
+    return "#" + "".join(w[0].upper() + w[1:] for w in words)[:60]
+
+
 def word_limit_problem(answer, card):
     """The message to show if a text answer breaks the card's word limits
     ("min_words" / "max_words" in cards.json), or None if it's fine.
@@ -728,6 +736,7 @@ def public_card(p):
         "max_tilt": card.get("max_tilt"),
         "target_seconds": card.get("target_seconds"),
         "hide_after": card.get("hide_after"),
+        "hashtag": card.get("hashtag"),  # turn the answer into a #Hashtag
         "started_at": cur.get("started_at"),
     }
     if card["type"] == "timer" and cur.get("started_at"):
@@ -1216,6 +1225,10 @@ def api_respond():
             problem = word_limit_problem(answer, card)
             if problem:
                 return jsonify({"error": problem}), 400
+            if card.get("hashtag"):
+                answer = to_hashtag(answer)
+                if answer == "#":
+                    return jsonify({"error": "Type some words to turn into a hashtag."}), 400
 
         if card.get("claim_bonus") and data.get("claimed") is True:
             # Honor system: the guest ticked e.g. "I guessed it before asking".
