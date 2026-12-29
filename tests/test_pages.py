@@ -39,7 +39,7 @@ def test_every_api_path_used_by_a_page_exists_on_the_server():
 
 
 def test_every_page_the_server_serves_exists():
-    for name in ("play", "tv", "host", "claim", "prompts", "archive"):
+    for name in ("play", "tv", "host", "prompts", "archive"):
         assert (ROOT / "pages" / f"{name}.html").exists()
 
 
@@ -181,7 +181,7 @@ def test_ticker_headlines(tmp_path):
     feed = [
         {"t": 1, "name": "Ann", "result": "done", "prompt": "Get a drink.", "points": 1},
         {"t": 2, "name": "Bob <i>", "result": "declined", "prompt": "Build a Duplo model", "points": 0},
-        {"t": 3, "name": "Cat", "result": "bonus", "prompt": "Grabbed the flash QR", "points": 3},
+        {"t": 3, "name": "Cat", "result": "bonus", "prompt": "🏆 Won the vote for best photo", "points": 1},
         {"t": 4, "name": "Dee", "result": "streak", "prompt": "is on a 5-task streak!", "points": 0},
         {
             "t": 5,
@@ -225,7 +225,7 @@ def test_ticker_headlines(tmp_path):
     assert all("undefined" not in h and "null" not in h for h in heads)
     assert "<b>Ann</b>" in heads[0] and '"Get a drink."' in heads[0]
     assert "Bob &lt;i&gt;" in heads[1] and "<i>" not in heads[1]  # guest names are escaped
-    assert "<b>Cat</b>" in heads[2] and "3" in heads[2]
+    assert "<b>Cat</b>" in heads[2] and "1-point" in heads[2] and "Won the vote" in heads[2]
     assert "is on a 5-task streak!" in heads[3]
     assert "completed task #100" in heads[4]
     assert heads[5] == "🎯 2027 resolution, spotted by <b>Fay</b>: #LearnGuitar (+1)"

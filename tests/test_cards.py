@@ -101,7 +101,6 @@ def edited(mutate):
             lambda d: d["settings"].update(auto_vote_minutes=10, auto_vote_open_minutes=15),
             "would run past midnight",
         ),
-        (lambda d: d["settings"].update(auto_vote_bonus=-1), '"auto_vote_bonus" must be a number'),
         (
             lambda d: next(c for c in d["cards"] if c["id"] == "my_talent").update(
                 tv_line="{name}: {answer}"
@@ -129,11 +128,11 @@ def edited(mutate):
         ),
         (lambda d: d["settings"].update(skip_wait_seconds=-5), '"skip_wait_seconds" must be a number'),
         (lambda d: d.update(cards=[]), "non-empty list"),
-        (
-            lambda d: d["poll_presets"].append({"question": "Q", "kind": "choice", "options": ["a"]}),
-            "two options",
-        ),
-        (lambda d: d["poll_presets"].append({"question": "Q", "kind": "dance"}), "kind must be"),
+        (lambda d: d["cards"][0].update(type="poll", options=["Only one"]), "poll cards need"),
+        (lambda d: d["cards"][0].update(type="poll"), "poll cards need"),
+        (lambda d: d["cards"][0].update(type="poll", options=["Yes", "x" * 31]), "up to 30 characters"),
+        (lambda d: d["cards"][0].update(type="text", options=["A", "B"]), "only poll cards have options"),
+        (lambda d: d["cards"][0].update(type="poll", options=["Yes", "yes "]), "are the same"),
     ],
 )
 def test_checker_catches_mistakes(mutate, expected):

@@ -14,7 +14,7 @@ from PIL import Image
 # ---------------------------------------------------------------- pages / joining
 
 
-@pytest.mark.parametrize("path", ["/", "/play", "/tv", "/f/abc", "/qr/join.png"])
+@pytest.mark.parametrize("path", ["/", "/play", "/tv", "/qr/join.png"])
 def test_public_pages_load(client, path):
     assert client.get(path).status_code == 200
 
@@ -204,134 +204,11 @@ def test_secret_qr_hunt_is_gone(client, host):
 # ---------------------------------------------------------------- polls
 
 
-def test_number_poll(client, make_player, host):
-    players = [make_player(n) for n in "ABCD"]
-    client.post("/api/host/poll", json={"question": "How many?", "kind": "number"}, headers=host)
-    assert players[0].me()["poll"]["question"] == "How many?"
-    assert players[0].poll_answer("lots").status_code == 400
-    for i, p in enumerate(players):
-        p.poll_answer(str(10 + i))
-    poll = client.get("/api/tv").get_json()["poll"]
-    assert poll["count"] == 4 and poll["avg"] == 11.5
-    assert players[0].points == 1  # one point for answering
-
-
-def test_every_poll_answer_is_logged(client, make_player, host):
-    ann, bob = make_player("Ann"), make_player("Bob")
-    client.post("/api/host/poll", json={"question": "Q1", "kind": "text"}, headers=host)
-    ann.poll_answer("one")
-    ann.poll_answer("two")  # changing an answer keeps both in the log
-    client.post("/api/host/poll", json={"question": "Q2", "kind": "text"}, headers=host)
-    bob.poll_answer("three")
-    log = game.state["poll_answers"]
-    assert [(a["question"], a["name"], a["value"]) for a in log] == [
-        ("Q1", "Ann", "one"),
-        ("Q1", "Ann", "two"),
-        ("Q2", "Bob", "three"),
-    ]
-    assert log[0]["poll_id"] == log[1]["poll_id"] != log[2]["poll_id"]
-
-
-def test_answering_a_poll_twice_only_scores_once(client, make_player, host):
-    ann = make_player()
-    client.post("/api/host/poll", json={"question": "Q", "kind": "text"}, headers=host)
-    ann.poll_answer("one")
-    ann.poll_answer("two")
-    assert ann.points == 1
-    assert client.get("/api/tv").get_json()["poll"]["count"] == 1
-
-
-def test_text_poll_groups_answers_ignoring_case(client, make_player, host):
-    a, b = make_player("A"), make_player("B")
-    client.post("/api/host/poll", json={"question": "Drink?", "kind": "text"}, headers=host)
-    a.poll_answer("Beer")
-    b.poll_answer("beer")
-    assert client.get("/api/tv").get_json()["poll"]["words"][0] == ["beer", 2]
-
-
-def test_choice_poll_validates_options(client, make_player, host):
-    ann = make_player()
-    too_few = client.post(
-        "/api/host/poll", json={"question": "Q", "kind": "choice", "options": ["a"]}, headers=host
-    )
-    assert too_few.status_code == 400
-    client.post(
-        "/api/host/poll", json={"question": "Q", "kind": "choice", "options": ["a", "b"]}, headers=host
-    )
-    assert ann.poll_answer("c").status_code == 400
-    assert ann.poll_answer("a").status_code == 200
-    assert client.get("/api/tv").get_json()["poll"]["counts"] == {"a": 1, "b": 0}
-
-
-def test_closing_and_clearing_a_poll(client, make_player, host):
-    ann = make_player()
-    client.post("/api/host/poll", json={"question": "Q", "kind": "text"}, headers=host)
-    client.post("/api/host/poll/close", headers=host)
-    assert ann.me()["poll"] is None
-    assert client.get("/api/tv").get_json()["poll"]["open"] is False
-    assert ann.poll_answer("late").status_code == 400
-    client.post("/api/host/poll/clear", headers=host)
-    assert client.get("/api/tv").get_json()["poll"] is None
-
-
-def test_unknown_poll_action_is_rejected(client, host):
-    assert client.post("/api/host/poll/explode", headers=host).status_code == 400
-
-
 # ---------------------------------------------------------------- icon match and flash QR
 
 
-def test_icon_match_pairs_players(client, make_player, host):
-    players = [make_player(n) for n in "ABCD"]
-    client.post("/api/host/icons/start", headers=host)
-    icons = [p.me()["icon"] for p in players]
-    assert all(i["emoji"] for i in icons)
-    assert [i["group"] for i in icons] == [2, 2, 2, 2]
-    assert len({i["emoji"] for i in icons}) == 2  # two pairs, two emoji
-    client.post("/api/icon/found", json={"pid": players[0].pid})
-    client.post("/api/icon/found", json={"pid": players[0].pid})  # twice does not double count
-    assert client.get("/api/tv").get_json()["icon"] == {"found": 1, "total": 4}
-    assert players[0].points == 2
-
-
-def test_icon_match_with_an_odd_player_makes_a_group_of_three(client, make_player, host):
-    players = [make_player(n) for n in "ABC"]
-    client.post("/api/host/icons/start", headers=host)
-    assert {p.me()["icon"]["group"] for p in players} == {3}
-
-
-def test_icon_match_needs_two_players(client, make_player, host):
-    make_player()
-    assert client.post("/api/host/icons/start", headers=host).status_code == 400
-    assert client.post("/api/host/icons/nonsense", headers=host).status_code == 400
-
-
-def test_flash_qr(client, make_player, host):
-    ann = make_player()
-    assert client.post("/api/host/flash", json={"seconds": "soon"}, headers=host).status_code == 400
-    client.post("/api/host/flash", json={"seconds": 120, "bonus": 4}, headers=host)
-    flash = client.get("/api/tv").get_json()["flash"]
-    assert flash["total"] == 120  # the TV countdown bar scales to this
-    assert client.get(f"/qr/flash/{flash['token']}.png").status_code == 200
-    assert client.post("/api/flash/claim", json={"pid": ann.pid, "token": "bad"}).status_code == 400
-    claim = {"pid": ann.pid, "token": flash["token"]}
-    client.post("/api/flash/claim", json=claim)
-    client.post("/api/flash/claim", json=claim)  # only once per player
-    assert ann.points == 4
-
-
-def test_expired_flash_qr_is_refused(client, make_player, host):
-    ann = make_player()
-    client.post("/api/host/flash", json={"seconds": 10}, headers=host)
-    game.state["flash"]["until"] -= 60
-    resp = client.post("/api/flash/claim", json={"pid": ann.pid, "token": game.state["flash"]["token"]})
-    assert resp.status_code == 400
-    assert client.get("/api/tv").get_json()["flash"] is None
-
-
 def test_qr_caching(client):
-    assert client.get("/qr/join.png").headers["Cache-Control"] == "no-store"
-    assert "max-age" in client.get("/qr/flash/abc.png").headers["Cache-Control"]
+    assert client.get("/qr/join.png").headers["Cache-Control"] == "no-store"  # the address can change
 
 
 # ---------------------------------------------------------------- TV, finale, host data
@@ -585,66 +462,9 @@ def test_finale_gets_every_photo_and_each_players_place(client, make_player, hos
     assert ben.me()["rank"] == cal.me()["rank"] == 2  # tied scores share a place
 
 
-def test_closed_poll_leaves_the_tv_after_a_while(client, host):
-    client.post("/api/host/poll", json={"question": "Best snack?", "kind": "text"}, headers=host)
-    client.post("/api/host/poll/close", headers=host)
-    assert client.get("/api/tv").get_json()["poll"]["open"] is False  # final results still showing
-    game.state["poll"]["closed_at"] -= game.POLL_RESULTS_SECONDS + 1
-    assert client.get("/api/tv").get_json()["poll"] is None
-    assert client.get("/api/host/data", headers=host).get_json()["poll"]  # the host still sees it
-
-
 def launch_poll(client, host, question):
     client.post("/api/host/poll", json={"question": question, "kind": "text"}, headers=host)
     return game.state["poll"]["id"]
-
-
-def test_old_polls_go_into_the_log_with_their_answers(client, make_player, host):
-    ann = make_player()
-    launch_poll(client, host, "Best snack?")
-    ann.poll_answer("nachos")
-    launch_poll(client, host, "Favorite song?")  # replaces the first one
-    log = client.get("/api/host/data", headers=host).get_json()["poll_log"]
-    assert [p["question"] for p in log] == ["Favorite song?", "Best snack?"]  # newest first
-    assert log[0]["on_tv"] and not log[1]["on_tv"]
-    assert log[1]["words"] == [["nachos", 1]] and not log[1]["open"]
-
-
-def test_host_can_show_a_hidden_poll_again(client, make_player, host):
-    first = launch_poll(client, host, "Best snack?")
-    client.post("/api/host/poll/clear", headers=host)
-    assert client.get("/api/tv").get_json()["poll"] is None
-    assert client.post("/api/host/poll/show", json={"id": first}, headers=host).status_code == 200
-    tv_poll = client.get("/api/tv").get_json()["poll"]
-    assert tv_poll["question"] == "Best snack?" and not tv_poll["open"]  # results only, no new answers
-    # It stays up (no 20-second timeout) until the host hides it again.
-    game.state["poll"]["closed_at"] -= game.POLL_RESULTS_SECONDS + 60
-    assert client.get("/api/tv").get_json()["poll"] is not None
-    assert make_player().poll_answer("cake").status_code == 400
-    client.post("/api/host/poll/clear", headers=host)
-    assert client.get("/api/tv").get_json()["poll"] is None
-    assert len(client.get("/api/host/data", headers=host).get_json()["poll_log"]) == 1  # not duplicated
-
-
-def test_showing_an_old_poll_swaps_out_the_current_one(client, host):
-    first = launch_poll(client, host, "Best snack?")
-    launch_poll(client, host, "Favorite song?")
-    client.post("/api/host/poll/show", json={"id": first}, headers=host)
-    log = client.get("/api/host/data", headers=host).get_json()["poll_log"]
-    assert [(p["question"], p["on_tv"]) for p in log] == [("Best snack?", True), ("Favorite song?", False)]
-
-
-def test_a_poll_that_timed_out_can_be_shown_again(client, host):
-    first = launch_poll(client, host, "Best snack?")
-    client.post("/api/host/poll/close", headers=host)
-    game.state["poll"]["closed_at"] -= game.POLL_RESULTS_SECONDS + 1
-    assert client.get("/api/tv").get_json()["poll"] is None
-    client.post("/api/host/poll/show", json={"id": first}, headers=host)
-    assert client.get("/api/tv").get_json()["poll"]["question"] == "Best snack?"
-
-
-def test_showing_an_unknown_poll_is_an_error(client, host):
-    assert client.post("/api/host/poll/show", json={"id": "nope"}, headers=host).status_code == 404
 
 
 # ---------------------------------------------------------------- the mascot's caption card
@@ -689,13 +509,6 @@ def test_skipping_or_other_cards_dont_make_crispy_talk(client, make_player):
     ann.give("intro")
     ann.respond("intro", answer="Maria")
     assert client.get("/api/tv").get_json()["mascot_line"] is None
-
-
-def test_flash_qr_lasts_15_seconds_by_default(client, host):
-    client.post("/api/host/flash", json={}, headers=host)
-    flash = client.get("/api/tv").get_json()["flash"]
-    assert flash["total"] == 15
-    assert 14 < flash["ends_in"] <= 15  # exact time left, for the TV's smooth timer bar
 
 
 # ---------------------------------------------------------------- "who said it?" card
@@ -964,7 +777,7 @@ def test_prompts_page_lists_every_card_with_tonights_stats(client, make_player, 
 
 
 def played_and_archived(client, make_player, host):
-    """A short game (a card, a photo, a poll), then reset. Returns the archive folder name."""
+    """A short game (a card, a photo, a poll card), then reset. Returns the archive folder name."""
     ann, ben = make_player("Ann"), make_player("Ben")
     ann.give("get_drink")
     ann.respond("get_drink")
@@ -972,10 +785,9 @@ def played_and_archived(client, make_player, host):
     ben.respond("get_drink", "decline")
     ann.give("selfie")
     ann.upload("selfie")
-    client.post("/api/host/poll", json={"question": "Best snack?", "kind": "text"}, headers=host)
-    ann.poll_answer("chips")
-    ann.poll_answer("dip")
-    ben.poll_answer("chips")
+    for player, answer in [(ann, "Hug"), (ben, "Kiss")]:
+        player.give("poll_midnight")
+        player.respond("poll_midnight", answer=answer)
     return client.post("/api/host/reset", headers=host).get_json()["archive"]
 
 
@@ -988,17 +800,17 @@ def test_past_games_are_listed_newest_first(client, make_player, host):
     assert [g["name"] for g in games] == [second, first]
     old = games[1]
     assert (old["players"], old["winner"], old["photos"], old["polls"]) == (2, "Ann", 1, 1)
-    assert old["done"] == 2  # Ann's drink and her selfie
+    assert old["done"] == 4  # Ann's drink, her selfie and both poll answers
 
 
 def test_a_past_game_shows_scores_photos_polls_and_the_log(client, make_player, host):
     name = played_and_archived(client, make_player, host)
     game_ = client.get(f"/api/host/archive/{name}", headers=host).get_json()
     assert [p["name"] for p in game_["players"]] == ["Ann", "Ben"]
-    assert (game_["players"][0]["done"], game_["players"][1]["skipped"]) == (2, 1)
+    assert (game_["players"][0]["done"], game_["players"][1]["skipped"]) == (3, 1)
     poll = game_["polls"][0]
-    assert poll["question"] == "Best snack?"
-    assert sorted((a["name"], a["value"]) for a in poll["answers"]) == [("Ann", "dip"), ("Ben", "chips")]
+    assert poll["question"] == "At midnight you're going for a…"
+    assert sorted((a["name"], a["value"]) for a in poll["answers"]) == [("Ann", "Hug"), ("Ben", "Kiss")]
     selfie = next(h for h in game_["history"] if h["photo"])
     assert selfie["photo"] == game_["photos"][0]["url"]
     assert client.get(selfie["photo"], headers=host).status_code == 200  # the picture itself
@@ -1010,21 +822,6 @@ def test_a_past_game_that_does_not_exist_is_a_404(client, host):
     for name in ("2020-01-01", "nope", "..", "2026-12-31-x"):
         assert client.get(f"/api/host/archive/{name}", headers=host).status_code == 404
     assert client.get("/archive/photos/nope/x.jpg", headers=host).status_code == 404
-
-
-def test_polls_that_fell_off_the_poll_log_are_still_in_the_archive(client, make_player, host, monkeypatch):
-    monkeypatch.setattr(game, "POLL_LOG_SIZE", 1)
-    ann = make_player("Ann")
-    for question in ("Q1", "Q2", "Q3"):
-        client.post("/api/host/poll", json={"question": question, "kind": "text"}, headers=host)
-        ann.poll_answer(question.lower())
-    name = client.post("/api/host/reset", headers=host).get_json()["archive"]
-    polls = client.get(f"/api/host/archive/{name}", headers=host).get_json()["polls"]
-    assert [(p["question"], p["answers"][0]["value"]) for p in polls] == [
-        ("Q1", "q1"),
-        ("Q2", "q2"),
-        ("Q3", "q3"),
-    ]
 
 
 # ---------------------------------------------------------------- upload limits
@@ -1371,8 +1168,8 @@ def haiku_by(player, first_line):
     player.respond("haiku", answer=[first_line, "seven syllables go here", "and five to finish"])
 
 
-def start_vote(client, host, kind="photo", bonus=5):
-    return client.post("/api/host/vote", json={"kind": kind, "bonus": bonus}, headers=host)
+def start_vote(client, host, kind="photo"):
+    return client.post("/api/host/vote", json={"kind": kind}, headers=host)
 
 
 def test_vote_needs_two_entries_and_the_host(client, host, make_player):
@@ -1388,7 +1185,7 @@ def test_photo_vote_from_start_to_winner(client, host, make_player):
     ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
     photo_by(ann)
     photo_by(bob)
-    start_vote(client, host, bonus=5)
+    start_vote(client, host)
 
     ballot = cat.me()["vote"]
     assert ballot["label"] == "best photo" and len(ballot["entries"]) == 2 and ballot["voted"] is None
@@ -1409,7 +1206,7 @@ def test_photo_vote_from_start_to_winner(client, host, make_player):
     points_before = ann.points
     r = client.post("/api/host/vote/close", headers=host).get_json()
     assert r["result"]["winners"] == [{"name": "Ann", "url": r["result"]["winners"][0]["url"], "votes": 2}]
-    assert ann.points == points_before + 5
+    assert ann.points == points_before + 1  # winning the vote is worth one task
     assert client.get("/api/tv").get_json()["vote"]["result"]["total"] == 3
     assert cat.me()["vote"] is None  # ballot gone from phones
     assert cat.client.post("/api/vote", json={"pid": cat.pid, "key": ann_key}).status_code == 400
@@ -1432,14 +1229,14 @@ def test_tied_vote_pays_everyone_tied(client, host, make_player):
     ann, bob, cat, dee = (make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"])
     photo_by(ann)
     photo_by(bob)
-    start_vote(client, host, bonus=3)
+    start_vote(client, host)
     keys = {e["name"]: e["key"] for e in cat.me()["vote"]["entries"]}
     cat.client.post("/api/vote", json={"pid": cat.pid, "key": keys["Ann"]})
     dee.client.post("/api/vote", json={"pid": dee.pid, "key": keys["Bob"]})
     before = (ann.points, bob.points)
     winners = client.post("/api/host/vote/close", headers=host).get_json()["result"]["winners"]
     assert sorted(w["name"] for w in winners) == ["Ann", "Bob"]
-    assert (ann.points, bob.points) == (before[0] + 3, before[1] + 3)
+    assert (ann.points, bob.points) == (before[0] + 1, before[1] + 1)
 
 
 def test_vote_with_no_votes_has_no_winner(client, host, make_player):
@@ -1511,7 +1308,7 @@ def test_vote_starts_by_itself_30_minutes_before_midnight_and_closes_10_later(
     at_minutes_to_midnight(monkeypatch, 20)
     tv = client.get("/api/tv").get_json()["vote"]
     assert not tv["open"] and tv["result"]["winners"][0]["name"] == "Bob"
-    assert bob.points == before + 5
+    assert bob.points == before + 1
 
     at_minutes_to_midnight(monkeypatch, 19)  # never starts a second time
     client.get("/api/tv")
@@ -1538,7 +1335,7 @@ def test_auto_vote_is_skipped_when_there_is_nothing_to_vote_on(client, make_play
 def test_auto_vote_leaves_the_hosts_own_vote_alone(client, host, make_player, monkeypatch):
     photo_by(make_player("Ann"))
     photo_by(make_player("Bob"))
-    start_vote(client, host, bonus=9)
+    start_vote(client, host)
     with game.lock:
         host_vote_id = game.state["vote"]["id"]
     at_minutes_to_midnight(monkeypatch, 30)
@@ -1957,35 +1754,118 @@ def test_wrong_who_said_it_guess_still_counts_as_a_task(flat, make_player):
     assert ann.respond("who_said_it", answer=wrong).get_json()["points_earned"] == 1
 
 
-def test_extras_earn_nothing_but_still_show_on_the_ticker(flat, client, host, make_player):
-    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
-    photo_by(ann)
-    photo_by(bob)
-    start_vote(client, host, bonus=5)
-    key = next(e["key"] for e in cat.me()["vote"]["entries"] if e["name"] == "Ann")
-    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
-    before = ann.points
-    client.post("/api/host/vote/close", headers=host)
-    assert ann.points == before  # winning the vote: the TV moment is the prize
-    feed = client.get("/api/tv").get_json()["feed"]
-    assert (
-        feed[0]["result"] == "bonus"
-        and feed[0]["points"] == 0
-        and feed[0]["prompt"].startswith("🏆 Won the vote")
-    )
-
-
-def test_poll_answers_are_not_tasks(flat, client, host, make_player):
-    ann = make_player("Ann")
-    client.post("/api/host/poll", json={"question": "Best snack?", "kind": "text"}, headers=host)
-    ann.poll_answer("Chips")
-    assert ann.points == 0
-    with game.lock:
-        assert not any(h["result"] == "bonus" for h in game.state["history"])  # no ticker spam
-
-
 def test_pages_are_told_about_flat_points(flat, client, host, make_player):
     ann = make_player("Ann")
     assert ann.me()["flat_points"] is True
     assert client.get("/api/tv").get_json()["flat_points"] is True
     assert client.get("/api/host/cards", headers=host).get_json()["flat_points"] is True
+
+
+# ---------------------------------------------------------------- poll cards
+
+
+def answer_poll(player, answer, card_id="poll_midnight"):
+    player.give(card_id)
+    return player.respond(card_id, answer=answer)
+
+
+def test_poll_card_shows_the_results_so_far(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    answer_poll(ann, "Hug")
+    r = answer_poll(bob, "Hug").get_json()
+    assert r["points_earned"] == 1 and r["note"] == "Thanks for voting!"
+    assert r["poll"] == {
+        "question": "At midnight you're going for a…",
+        "bars": [["Kiss", 0], ["Hug", 2], ["High-five", 0], ["Dramatic toast", 0]],  # in the card's order
+        "total": 2,
+    }
+
+
+def test_poll_card_only_takes_one_of_its_options(make_player):
+    ann = make_player("Ann")
+    r = answer_poll(ann, "Smooch")
+    assert r.status_code == 400 and r.get_json()["error"] == "Tap one of the answers."
+    assert ann.me()["card"]["options"] == ["Kiss", "Hug", "High-five", "Dramatic toast"]
+
+
+def test_poll_tally_goes_on_the_tv_every_third_answer_without_names(client, make_player):
+    players = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"]]
+    for p, answer in zip(players[:2], ["Kiss", "Hug"], strict=True):
+        answer_poll(p, answer)
+    assert client.get("/api/tv").get_json()["moments"] == []
+    answer_poll(players[2], "Kiss")
+    moments = client.get("/api/tv").get_json()["moments"]
+    assert moments == [
+        {
+            "id": moments[0]["id"],
+            "kind": "poll",
+            "text": "",
+            "question": "At midnight you're going for a…",
+            "bars": [["Kiss", 2], ["Hug", 1], ["High-five", 0], ["Dramatic toast", 0]],
+            "total": 3,
+        }
+    ]  # no "name": a tally is anonymous
+    answer_poll(players[3], "Kiss")
+    assert len(client.get("/api/tv").get_json()["moments"]) == 1  # the next one comes at 6
+
+
+def test_removed_guests_leave_the_poll_tally(client, host, make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    answer_poll(ann, "Kiss")
+    client.post("/api/host/player/remove", json={"pid": ann.pid}, headers=host)
+    assert answer_poll(bob, "Hug").get_json()["poll"]["total"] == 1
+
+
+def test_host_page_lists_the_poll_cards_answered(client, host, make_player):
+    answer_poll(make_player("Ann"), "Banger", "poll_2026")
+    polls = client.get("/api/host/data", headers=host).get_json()["polls"]
+    assert polls == [
+        {
+            "question": "2026 was a…",
+            "bars": [["Banger", 1], ["Fine, I guess", 0], ["Plot twist", 0], ["Please let it end", 0]],
+            "total": 1,
+        }
+    ]
+
+
+def test_winning_the_vote_is_worth_one_task_with_flat_points(flat, client, host, make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    photo_by(ann)
+    photo_by(bob)
+    start_vote(client, host)
+    assert cat.me()["vote"]["bonus"] == 1  # the ballot says "+1"
+    key = next(e["key"] for e in cat.me()["vote"]["entries"] if e["name"] == "Ann")
+    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
+    before = ann.points
+    client.post("/api/host/vote/close", headers=host)
+    assert ann.points == before + 1
+    feed = client.get("/api/tv").get_json()["feed"]
+    assert feed[0]["result"] == "bonus" and feed[0]["prompt"].startswith("🏆 Won the vote")
+
+
+def test_past_games_with_host_polls_still_show_them(client, make_player, host):
+    """Games from before poll cards had host polls (a current poll and a log)."""
+    ann = make_player("Ann")
+    with game.lock:
+        game.state["poll_log"] = [
+            {"id": "p1", "question": "Best snack?", "kind": "text", "t": 1, "answers": {ann.pid: "dip"}}
+        ]
+        game.state["poll"] = {"id": "p2", "question": "How many?", "kind": "number", "t": 2, "answers": {}}
+    name = client.post("/api/host/reset", headers=host).get_json()["archive"]
+    polls = client.get(f"/api/host/archive/{name}", headers=host).get_json()["polls"]
+    assert [(p["question"], p["answers"]) for p in polls] == [
+        ("Best snack?", [{"name": "Ann", "value": "dip"}]),
+        ("How many?", []),
+    ]
+
+
+def test_old_party_extras_are_gone(client, host):
+    for path in (
+        "/api/poll/answer",
+        "/api/flash/claim",
+        "/api/icon/found",
+        "/api/host/poll",
+        "/api/host/flash",
+    ):
+        assert client.post(path, json={}, headers=host).status_code == 404, path
+    assert client.get("/f/abc").status_code == 404

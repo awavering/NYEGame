@@ -36,20 +36,6 @@
 <div class="dim-t" id="status"></div><div class="msg" id="msg"></div>
 
 <section>
-  <h2>Ask everyone (poll)</h2>
-  <div class="row" id="presets"></div>
-  <div class="row">
-    <input id="q" placeholder="Custom question" aria-label="Custom question" style="flex:1;min-width:220px">
-    <select id="kind" aria-label="Answer type"><option value="text">Text</option><option value="number">Number</option><option value="choice">Choice</option></select>
-    <input id="opts" placeholder="Options, comma separated (choice only)" aria-label="Options, comma separated (choice only)">
-    <button id="launch">Launch</button>
-  </div>
-  <div class="row"><span id="pollstate" class="dim-t"></span><button class="dim" id="closepoll">Close poll</button><button class="dim" id="clearpoll">Clear from TV</button></div>
-  <h2 style="margin-top:14px">Poll log</h2>
-  <table id="polllog"></table>
-</section>
-
-<section>
   <h2>Party pulse</h2>
   <div class="pulse">
     <div><div class="num" id="plast"></div><div class="dim-t">tasks in the last 10 min</div></div>
@@ -62,11 +48,16 @@
 </section>
 
 <section>
+  <h2>Polls so far</h2>
+  <p class="dim-t">Polls are cards in the deck (type "poll" in cards.json). Phones see the results after answering, and the TV shows the tally every 3 answers.</p>
+  <table id="polls"></table>
+</section>
+
+<section>
   <h2>Vote: best of the night</h2>
   <div class="row">
     <button id="votephoto">Vote: best photo</button>
     <button id="votehaiku">Vote: best haiku</button>
-    <label>Winner gets <input id="votebonus" type="number" value="5" min="0" style="width:60px"> pts</label>
   </div>
   <div class="row">
     <span class="dim-t" id="votestate">No vote running</span>
@@ -74,20 +65,11 @@
     <button class="dim" id="voteclear">Clear from TV</button>
   </div>
   <div class="row"><span class="dim-t" id="autovote"></span></div>
-  <div class="row"><span class="dim-t">Phones get a ballot (no voting for yourself); the TV shows how many have voted, then the winner with confetti.</span></div>
+  <div class="row"><span class="dim-t">Phones get a ballot (no voting for yourself); the TV shows how many have voted, then the winner with confetti. The winner gets +1.</span></div>
 </section>
 
 <section>
   <h2>Moments</h2>
-  <div class="row">
-    <button id="icons">Icon match</button><button class="dim" id="iconsend">End icon match</button>
-    <span class="dim-t" id="iconstate"></span>
-  </div>
-  <div class="row">
-    <label><input id="fsec" type="number" value="15" min="10" style="width:80px"> sec</label>
-    <label><input id="fbonus" type="number" value="3" style="width:60px"> pts</label>
-    <button id="flash">Flash QR on TV</button>
-  </div>
   <div class="row"><span class="dim-t">The midnight countdown and finale start by themselves at midnight.</span></div>
   <div class="row">
     <button class="red" id="endearly">End the game early 🎉</button>
@@ -143,22 +125,11 @@ async function load() {
   const d = await r.json();
   $('#status').textContent = `${d.players.length} players · phase: ${d.phase} · ${d.minutes_to_midnight} min to midnight`;
 
-  if (!$('#presets').dataset.done) {
-    $('#presets').dataset.done = 1;
-    $('#presets').innerHTML = d.presets.map((p, i) => `<button class="dim" data-i="${i}">${esc(p.question)}</button>`).join('');
-    document.querySelectorAll('#presets button').forEach(b => b.onclick = () => call('/api/host/poll', d.presets[+b.dataset.i]));
-  }
-  $('#pollstate').textContent = d.poll ? `${d.poll.open ? 'OPEN' : 'closed'}: "${d.poll.question}" (${d.poll.count} answers)` : 'No poll running';
-
-  // Poll log: every poll tonight with its result, and a button to put it back on the TV.
-  $('#polllog').innerHTML = d.poll_log.map(p => `<tr>
-      <td><b>${esc(p.question)}</b><div class="dim-t">${esc(pollResult(p))}</div></td>
-      <td class="dim-t">${p.count} answer${p.count === 1 ? '' : 's'}</td>
-      <td>${p.on_tv ? `<span style="color:#3ddc97">${p.open ? 'Open, on TV' : 'On TV'}</span>`
-                    : `<button class="dim" data-show="${esc(p.id)}">Show on TV</button>`}</td></tr>`).join('')
-    || '<tr><td class="dim-t">No polls yet</td></tr>';
-  document.querySelectorAll('[data-show]').forEach(b => b.onclick = () => call('/api/host/poll/show', { id: b.dataset.show }));
-  $('#iconstate').textContent = d.icon ? `${d.icon.found}/${d.icon.total} found` : '';
+  // Poll cards: each one's answers so far, the most popular first.
+  $('#polls').innerHTML = d.polls.map(p => `<tr><td><b>${esc(p.question)}</b></td>
+      <td class="dim-t">${p.bars.slice().sort((a, b) => b[1] - a[1]).map(([o, n]) => `${esc(o)} ${n}`).join(' · ')}</td>
+      <td class="dim-t">${p.total} vote${p.total === 1 ? '' : 's'}</td></tr>`).join('')
+    || '<tr><td class="dim-t">Nobody has answered a poll card yet</td></tr>';
   $('#finalestate').textContent = d.finale ? (d.finale_kind === 'thanks' ? 'Showing: Thanks for playing' : 'Showing: Happy New Year') : '';
 
   $('#photos').innerHTML = d.photos.map(p => `<div class="ph ${p.status}" data-id="${p.id}" data-s="${p.status}"><img src="${p.url}"><div><b>${esc(p.name)}</b> · ${p.status}</div></div>`).join('') || '<span class="dim-t">No photos yet</span>';
@@ -187,25 +158,9 @@ async function load() {
   $('#answers').innerHTML = d.answers.map(a => `<tr><td><b>${esc(a.name)}</b></td><td class="dim-t">${esc(a.prompt)}</td><td>${esc(a.answer)}</td></tr>`).join('');
 }
 
-/* One-line result for the poll log: the winning option, the average, or the top words. */
-function pollResult(p) {
-  if (!p.count) return 'No answers';
-  if (p.kind === 'choice') {
-    const best = Math.max(...Object.values(p.counts));
-    return 'Top: ' + p.options.filter(o => p.counts[o] === best).join(' / ') + ` (${best})`;
-  }
-  if (p.kind === 'number') return `Average ${p.avg} · low ${p.min} · high ${p.max}`;
-  return 'Top: ' + p.words.slice(0, 3).map(([w, n]) => n > 1 ? `${w} ×${n}` : w).join(', ');
-}
-
-$('#launch').onclick = () => call('/api/host/poll', { question: $('#q').value, kind: $('#kind').value, options: $('#opts').value.split(',') });
-$('#closepoll').onclick = () => call('/api/host/poll/close');
-$('#clearpoll').onclick = () => call('/api/host/poll/clear');
-$('#icons').onclick = () => call('/api/host/icons/start');
-$('#iconsend').onclick = () => call('/api/host/icons/clear');
 /* Party pulse: is the party busy or flagging, and is anything going wrong?
    The trend is six bars, one per 10 minutes over the last hour (hover a bar
-   for its number); a dip is a good moment for a poll, flash QR or vote. */
+   for its number); a dip is a good moment for a vote. */
 function drawPulse(p) {
   $('#plast').textContent = p.last_10;
   const max = Math.max(1, ...p.trend);
@@ -227,12 +182,11 @@ function drawPulse(p) {
   $('#pproblems').textContent = probs.length ? 'Problems so far: ' + probs.join(' · ') + '. Per-card reasons are on the All prompts page.' : '';
 }
 
-$('#votephoto').onclick = () => call('/api/host/vote', { kind: 'photo', bonus: +$('#votebonus').value });
-$('#votehaiku').onclick = () => call('/api/host/vote', { kind: 'haiku', bonus: +$('#votebonus').value });
+$('#votephoto').onclick = () => call('/api/host/vote', { kind: 'photo' });
+$('#votehaiku').onclick = () => call('/api/host/vote', { kind: 'haiku' });
 $('#voteclose').onclick = () => call('/api/host/vote/close');
 $('#voteclear').onclick = () => call('/api/host/vote/clear');
 $('#joining').onchange = () => call('/api/host/joining', { open: $('#joining').checked });
-$('#flash').onclick = () => call('/api/host/flash', { seconds: +$('#fsec').value, bonus: +$('#fbonus').value });
 // Both finales hide everyone's cards, so ask first (easy to tap by accident).
 // "Thanks" shows the same final scores and photos, with a thank-you instead of Happy New Year.
 $('#endearly').onclick = () => { if (confirm('End the game for everyone and show the final scores?')) call('/api/host/finale', { on: true, kind: 'thanks' }); };

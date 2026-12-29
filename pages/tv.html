@@ -82,7 +82,7 @@
   /* The items are written out twice, so sliding left by half loops seamlessly. */
   @keyframes ticker { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 
-  /* ---- full-screen overlays: poll, flash QR, icon match, countdown, finale ---- */
+  /* ---- full-screen overlays: vote, countdown, finale ---- */
   #overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(8,6,20,.9); z-index:20; padding:4vw; }
   #overlay.show { display:flex; }
   .big { text-align:center; max-width:1800px; width:100%; position:relative; z-index:2; }
@@ -94,9 +94,6 @@
   .chip i { color:var(--accent); font-style:normal; margin-left:8px; }
   .huge { font-size:clamp(60px,11vw,220px); font-weight:900; color:var(--accent); line-height:1; }
   .biglabel { font-size:clamp(16px,1.8vw,30px); color:var(--dim); margin-top:14px; }
-  #flashqr { background:#fff; padding:14px; border-radius:20px; width:min(42vh,420px); }
-  .meter { height:14px; background:#2a2552; border-radius:99px; margin:16px auto 0; width:min(60vw,600px); overflow:hidden; }
-  .meter div { height:100%; background:var(--pink); }   /* its slide is set by startFlashBar() */
 
   /* countdown: the last minute before midnight */
   .countdown { font-size:clamp(120px,30vw,560px); font-weight:900; line-height:1; color:var(--accent); text-shadow:0 0 60px rgba(255,204,51,.5); }
@@ -139,6 +136,11 @@
                      box-shadow:0 20px 50px rgba(0,0,0,.6); font-size:clamp(28px,3.6vw,72px); font-weight:800; line-height:1.25; text-align:center;
                      overflow-wrap:anywhere; transition:opacity .6s ease; }
   #spotlight .note.haiku { font-style:italic; font-weight:700; }
+  /* a poll card's running tally, on the same paper note */
+  #spotlight .note.poll { min-width:min(60vw,900px); }
+  #spotlight .note.poll h3 { margin:0 0 2vh; font-size:clamp(24px,3vw,56px); }
+  #spotlight .note.poll .bar { color:#222; } #spotlight .note.poll .bar .name { width:40%; }
+  #spotlight .note.poll .track { background:#ece6d3; }
   #spotlight .note .by { display:block; margin-top:2.5vh; font-size:clamp(16px,1.6vw,30px); font-weight:600; font-style:normal; color:#777; }
   #spotlight.leaving .note { opacity:0; }
   #spotlight .label { margin-bottom:16px; font-size:clamp(16px,1.6vw,28px); color:var(--accent); transition:opacity .3s; }
@@ -150,7 +152,7 @@
   .bounce { transition:opacity .35s ease; }
   .bounce.waiting { opacity:0; }
 
-  /* small join QR in the corner, so late arrivals can still join during a poll */
+  /* small join QR in the corner, so late arrivals can still join during a vote */
   #cornerjoin { position:fixed; left:2vw; bottom:2vw; z-index:30; display:none; background:#fff; color:#222; border-radius:16px; padding:10px; text-align:center; font-weight:800; font-size:clamp(12px,1vw,18px); }
   #cornerjoin img { width:clamp(110px,10vw,180px); display:block; }
   #cornerjoin.show { display:block; }
@@ -197,8 +199,8 @@
 /* ---------------------------------------------------------------
    TV page. Every 1.5 seconds it asks the server for everything
    (/api/tv) and redraws. On top of the normal scoreboard there are
-   full-screen "moments": a spotlight on each new photo, polls,
-   the flash QR, icon match, the midnight countdown and the finale.
+   full-screen "moments": a spotlight on each new photo, haiku and
+   poll tally, the best-of vote, the midnight countdown and the finale.
    --------------------------------------------------------------- */
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -292,7 +294,7 @@ function syncMoments(list) {
 }
 
 function playSpotlight() {
-  // Wait while a poll, countdown or finale is on screen; tick() calls us again.
+  // Wait while a vote, countdown or finale is on screen; tick() calls us again.
   if (spotBusy || !spotQueue.length || $('#overlay').classList.contains('show')) return;
   if (Date.now() - spotEndedAt < SPOT_GAP_MS) return;
   const item = spotQueue.shift();
@@ -320,11 +322,16 @@ function showMoment(m) {
   if (m.kind === 'haiku') {
     el.innerHTML = `<div class="label">🌸 A new haiku</div>
       <div class="note haiku">${(m.lines || []).map(esc).join('<br>')}<span class="by">— a mystery poet at this party</span></div>`;
+  } else if (m.kind === 'poll') {
+    // A poll card's results so far: one bar per answer (no names).
+    el.innerHTML = `<div class="label">📊 Party poll</div>
+      <div class="note poll"><h3>${esc(m.question)}</h3>${pollBars(m.bars)}
+      <span class="by">${m.total} votes so far · answer it when it comes up on your phone</span></div>`;
   } else {
     el.innerHTML = `<div class="note">${esc(m.text)}</div>`;
   }
   el.classList.add('show');
-  const seconds = m.kind === 'haiku' ? 9 : 6;
+  const seconds = m.kind === 'haiku' || m.kind === 'poll' ? 9 : 6;
   setTimeout(() => {
     el.classList.add('leaving');            // fade out
     setTimeout(() => { el.classList.remove('show', 'leaving'); spotBusy = false; spotEndedAt = Date.now(); }, 700);
@@ -465,19 +472,10 @@ function overlay(html) {
   o.classList.add('show'); $('#overlaybody').innerHTML = html;
 }
 
-function pollHtml(p) {
-  let body = '';
-  if (p.kind === 'choice') {
-    const max = Math.max(1, ...Object.values(p.counts));
-    body = p.options.map(o => `<div class="bar"><div class="name">${esc(o)}</div><div class="track"><div class="fill" style="width:${100 * p.counts[o] / max}%"></div></div><div class="num">${p.counts[o]}</div></div>`).join('');
-  } else if (p.kind === 'number') {
-    body = p.numbers.length
-      ? `<div class="huge">${p.avg}</div><div class="label">average · low ${p.min} · high ${p.max}</div><div style="margin-top:14px">${p.numbers.map(n => `<span class="chip">${n}</span>`).join('')}</div>`
-      : '';
-  } else {
-    body = p.words.map(([w, n]) => `<span class="chip">${esc(w)}${n > 1 ? `<i>×${n}</i>` : ''}</span>`).join('');
-  }
-  return `<h2>${esc(p.question)}</h2>${body}<p class="biglabel">${p.count} answer${p.count === 1 ? '' : 's'}${p.open ? ' · answer on your phone now!' : ' · final results'}</p>`;
+/* Bars for a poll tally: [[answer, count], ...], longest bar = most votes. */
+function pollBars(bars) {
+  const most = Math.max(1, ...bars.map(b => b[1]));
+  return bars.map(([opt, n]) => `<div class="bar"><div class="name">${esc(opt)}</div><div class="track"><div class="fill" style="width:${100 * n / most}%"></div></div><div class="num">${n}</div></div>`).join('');
 }
 
 /* Medals for the finale. Tied scores share a medal: two people on 35 points
@@ -562,29 +560,6 @@ setInterval(() => {
   el.classList.toggle('final', s <= 10);
 }, 250);
 
-/* Flash QR timer bar. When a flash starts, the bar is set to how full it should be
-   right now, then told to slide to empty over exactly the time left: one smooth CSS
-   animation instead of a jump every time the TV asks the server for news. */
-let flash = null;            // {endsAt (Date.now() value), total seconds, claimed}
-function startFlashBar() {
-  const bar = $('#flashbar');
-  if (!bar || !flash) return;
-  const left = Math.max(0, (flash.endsAt - Date.now()) / 1000);
-  bar.style.transition = 'none';
-  bar.style.width = Math.min(100, 100 * left / flash.total) + '%';
-  void bar.offsetWidth;                              // apply that width before starting the slide
-  bar.style.transition = `width ${left}s linear`;
-  bar.style.width = '0%';
-  updateFlashInfo();
-}
-function updateFlashInfo() {
-  const info = $('#flashinfo');
-  if (!info || !flash) return;
-  const left = Math.max(0, Math.ceil((flash.endsAt - Date.now()) / 1000));
-  info.textContent = `${left}s left · ${flash.claimed} grabbed it`;
-}
-setInterval(updateFlashInfo, 250);
-
 /* Pick what goes full screen, most important first. Returns a short "key" so we
    only redraw when it actually changes (redrawing restarts animations). */
 /* "Best of the night" vote. While open: a call to vote, how many have voted
@@ -614,21 +589,7 @@ function chooseOverlay(d) {
   if (s != null && s <= 60 && s > -5) {
     return { key: 'countdown', html: `<div class="biglabel" style="font-size:clamp(24px,3vw,56px)">Midnight in</div><div class="countdown" id="cd">${Math.max(0, s)}</div>` };
   }
-  if (d.flash) {
-    // Drawn once per flash (the key is just its token); the bar and the "Xs left" text
-    // then animate by themselves (startFlashBar and the timer below), so nothing jumps.
-    flash = { endsAt: Date.now() + d.flash.ends_in * 1000, total: d.flash.total || 15, claimed: d.flash.claimed };
-    return { key: 'flash' + d.flash.token, corner: true, flash: true, html: `<h2>⚡ FLASH QR! ${d.flat_points ? 'First to scan gets a shout-out' : '+' + d.flash.bonus + ' points'} ⚡</h2>
-      <img id="flashqr" src="/qr/flash/${d.flash.token}.png" alt="">
-      <div class="meter"><div id="flashbar"></div></div>
-      <p class="biglabel" id="flashinfo"></p>` };
-  }
   if (d.vote) { const html = voteHtml(d.vote); return { key: html, html, corner: d.vote.open, confetti: !d.vote.open }; }
-  if (d.poll) { const html = pollHtml(d.poll); return { key: html, html, corner: true }; }
-  if (d.icon) {
-    const html = `<h2>🔍 Find your icon twin!</h2><div class="huge">${d.icon.found} / ${d.icon.total}</div><div class="biglabel">found each other</div>`;
-    return { key: html, html, corner: true };
-  }
   return { key: '', html: '' };
 }
 
@@ -780,7 +741,6 @@ async function tick() {
     lastOverlay = o.key;
     overlay(o.html);
     if (o.finale) { slidePhotos = d.finale_photos; slideIndex = 0; showSlide(); }
-    if (o.flash) startFlashBar();
   }
   slidePhotos = d.finale_photos.length ? d.finale_photos : slidePhotos;
   confetti(!!o.finale || !!o.confetti);

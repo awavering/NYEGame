@@ -36,12 +36,12 @@ That is plenty for 20 to 40 guests and keeps the code easy to follow.
 | `players` | `pid -> {name, points, seen, current, joined}`. `seen` maps card id to `done` or `declined`; `current` is the card they hold now (for a "who said it?" card, `current.extra` holds the quote, the names and the right answer). `quotes_seen` lists the history entries they have already been quoted, so no quote repeats. `streak` counts cards done in a row |
 | `vote` / `vote_log` | the "best of the night" vote: `entries` (photos or haikus, frozen when it starts), `votes` (voter pid -> entry key), `open`, then `result` with the winners. Finished votes move to `vote_log`. `auto_vote_done` / `auto_vote_id`: the automatic vote before midnight (`check_auto_vote()`, called next to `check_midnight()`) |
 | `problems` | counts of `refused` answers and `upload_failed` (card id -> reason -> count) and `server_errors`, filled in by `note_refusals()` (an `after_request` hook) and the 500 handler; never the answers. Players also get `last_seen` (each `/api/me`), and history entries `took` (seconds from dealt to done) |
-| `tv_moments` | things for the TV to spotlight besides photos (`add_moment()`): `line` (a card's `tv_line`, "Who said it?" results, G-force records), `haiku` (shown without a name), `streak` (ticker only). The last 40 are kept |
+| `tv_moments` | things for the TV to spotlight besides photos (`add_moment()`): `line` (a card's `tv_line`, "Who said it?" results, G-force records), `haiku` (shown without a name), `poll` (a poll card's tally every `POLL_TV_EVERY` answers: `question`, `bars`, `total`, no name), `streak` (ticker only). The last 40 are kept |
 | `history` | every completed, declined, or bonus event, in order (the TV stats and feed come from this) |
 | `assigned` | card id -> how many times it has been dealt (used to even out the deck) |
 | `photos` | uploaded pictures and whether they are `visible` or `hidden` |
-| `poll`, `icon_sync`, `flash`, `finale` | the host moments |
-| `poll_answers` | every poll answer ever given, in order: `{t, poll_id, question, pid, name, value}`. `poll["answers"]` only holds each guest's latest answer and `poll_log` keeps the last 50 polls, so this list is the full record |
+| `finale` | the midnight finale: `False`, `"midnight"` or `"thanks"` |
+| `poll_answers` | every poll card answer, in order: `{t, poll_id (the card id), question, kind, pid, name, value}`, for the archive's Polls list. The tallies themselves come from `history` (`poll_tally()`). Archived games from before poll cards also have `poll` and `poll_log` (host polls); `archive_polls()` still reads them |
 
 ### The archive
 
@@ -64,9 +64,9 @@ draw it in `showGame()`.
 
 | who | calls |
 |---|---|
-| phones | `GET /api/me`, `POST /api/join`, `/api/card/respond`, `/api/card/start`, `/api/card/photo`, `/api/secret`, `/api/flash/claim`, `/api/poll/answer`, `/api/icon/found` |
+| phones | `GET /api/me`, `POST /api/join`, `/api/card/respond`, `/api/card/start`, `/api/card/photo`, `/api/vote` |
 | TV | `GET /api/tv`, `GET /api/config` |
-| host | `GET /api/host/data`, `GET /api/host/cards` (prompts page), `GET /api/host/archive` and `/api/host/archive/<name>` (past games page), `POST /api/host/poll`, `/poll/<close\|clear>`, `/icons/<start\|clear>`, `/flash`, `/finale`, `/photo`, `/reset` |
+| host | `GET /api/host/data`, `GET /api/host/cards` (prompts page), `GET /api/host/archive` and `/api/host/archive/<name>` (past games page), `POST /api/host/vote`, `/vote/<close\|clear>`, `/finale`, `/photo`, `/player/remove`, `/reset` |
 
 Host calls need the key (`?key=` or an `X-Host-Key` header).
 
@@ -91,7 +91,7 @@ If the detected size looks wrong, pass `--block N`.
 4. Use it in `cards.json`, run `make cards`.
 5. Add a test to `tests/test_game.py`. Copy a similar one (`test_timer_card`, `test_stop_the_clock`).
 
-### Add a host moment (like a poll or the flash QR)
+### Add a host moment (like the best-of vote)
 Add state in `fresh_state()`, a `/api/host/...` endpoint, a button in
 `pages/host.html`, what the TV shows in `showOverlay()` (`pages/tv.html`) plus
 the data it needs in `api_tv()`, and what phones see through `/api/me`.
@@ -108,7 +108,7 @@ your real `state.json`. Do not call `datetime.now()` in new code. Use
 ### Rehearse
 Terminal 1: `make dev`. Terminal 2: `make sim` (it uses `PORT` from `.env` too;
 on a Mac, port 5000 is often taken by AirPlay, so `PORT=5001` is a good choice). Open the TV link in a browser
-and the host link on your phone, and try polls, icon match, flash QR, and the
+and the host link on your phone, and try a vote and the
 finale. Do one real round on actual phones too, because the camera and motion
 sensors can't be simulated.
 

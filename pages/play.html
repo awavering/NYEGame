@@ -64,6 +64,12 @@
   /* "Best of the night" vote: photos in a grid, haikus in a list */
   .ballot { display:grid; grid-template-columns:1fr 1fr; gap:var(--s2); }
   .ballot.haikus { grid-template-columns:1fr; }
+  /* poll results: one bar per answer, yours marked */
+  .pbars { display:flex; flex-direction:column; gap:var(--s2); text-align:left; }
+  .pbar { display:grid; grid-template-columns:1fr 1.2fr 2ch; gap:var(--s2); align-items:center; }
+  .pbar.mine .plabel { color:var(--accent); font-weight:800; }
+  .ptrack { background:#2a2650; border-radius:8px; height:18px; overflow:hidden; }
+  .ptrack span { display:block; height:100%; background:var(--accent); border-radius:8px; }
   .ballot button { background:#2a2650; color:var(--ink); border:3px solid transparent; border-radius:12px; padding:var(--s1); font:inherit; cursor:pointer; }
   .ballot button img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; display:block; }
   .ballot button .h { padding:var(--s2); font-style:italic; text-align:left; font-size:15px; }
@@ -103,7 +109,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&a
 let pid = localStorage.getItem('pid');
 let me = null;
 let cardKey = '', modalKey = '';
-let dismissedPoll = null;
+let pollResult = null;   // a poll card's results, shown right after answering it
 let dismissedVote = null;
 let clockOffset = 0;       // server time minus phone time
 let timers = [];            // intervals to clean up when the card changes
@@ -204,7 +210,7 @@ function drawShell() {
 function clearTimers() { timers.forEach(clearInterval); timers = []; stopCam(); }
 function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
 
-/* ---------- full-screen events: poll, icon match, finale ---------- */
+/* ---------- full-screen events: finale, poll results, vote ---------- */
 function drawModal() {
   const el = $('#modal');
   let key = 'none', html = '';
@@ -217,14 +223,18 @@ function drawModal() {
       <h1>${thanks ? 'Thanks for playing!' : 'Happy New Year!'}</h1>
       <p class="hint">You finished with</p><div class="big-num">${me.points}</div>
       <p class="hint">${me.flat_points ? 'tasks done' : 'points'}, in ${place} place. Look at the big screen!</p></div></div>`;
-  } else if (me.icon && !me.icon.found) {
-    key = 'icon' + me.icon.id;
-    const n = me.icon.group - 1;
-    html = `<div class="modal"><div class="card"><div class="cat">Icon match</div>
-      <div class="emoji">${me.icon.emoji}</div>
-      <h2>Find ${n === 1 ? 'the 1 other person' : 'the ' + n + ' other people'} with this icon</h2>
-      <button class="big" id="found">We found each other!</button>
-      <p class="small">Show your screens to each other first.</p></div></div>`;
+  } else if (pollResult) {
+    // Straight after answering a poll card: how everyone has voted so far.
+    const r = pollResult;
+    const most = Math.max(1, ...r.bars.map(b => b[1]));
+    const bars = r.bars.map(([opt, n]) => `<div class="pbar${opt === r.mine ? ' mine' : ''}">
+        <span class="plabel">${esc(opt)}${opt === r.mine ? ' ✓' : ''}</span>
+        <span class="ptrack"><span style="width:${100 * n / most}%"></span></span><b>${n}</b></div>`).join('');
+    key = 'pollres' + r.question + r.total;
+    html = `<div class="modal"><div class="card"><div class="cat">Poll · so far</div>
+      <h2>${esc(r.question)}</h2><div class="pbars">${bars}</div>
+      <p class="small">${r.total} vote${r.total === 1 ? '' : 's'} so far. The results go on the TV every few votes.</p>
+      <button class="big" id="pnext">Next task</button></div></div>`;
   } else if (me.vote && dismissedVote !== me.vote.id) {
     // Best-of vote. The key includes their pick, so it redraws when they change it.
     const v = me.vote;
@@ -237,23 +247,18 @@ function drawModal() {
       return `<button data-key="${esc(e.key)}" class="${e.key === v.voted ? 'picked' : ''}" ${e.mine ? 'disabled' : ''}
         aria-pressed="${e.key === v.voted}">${inside}<span class="tag">${tag}</span></button>`;
     }).join('');
-    html = `<div class="modal"><div class="card"><div class="cat">Vote · ${me.flat_points ? 'the winner goes on the TV' : 'winner gets +' + v.bonus}</div>
+    html = `<div class="modal"><div class="card"><div class="cat">Vote · the winner goes on the TV (+${v.bonus})</div>
       <h2>Tap the ${esc(v.label)} of the night</h2>
       <p class="small">${v.voted ? 'Vote counted. You can change it until the host closes the vote.' : 'One vote each. Not your own!'}</p>
       <div class="ballot ${v.kind === 'haiku' ? 'haikus' : ''}">${items}</div>
       <div class="msg" id="vmsg" role="alert"></div><button class="skip" id="vskip">${v.voted ? 'Done' : 'Not now'}</button></div></div>`;
-  } else if (me.poll && !me.poll.answered && dismissedPoll !== me.poll.id) {
-    key = 'poll' + me.poll.id;
-    const p = me.poll;
-    let inner = '';
-    if (p.kind === 'choice') inner = `<div class="opts">${p.options.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
-    else inner = `<form id="pform"><input type="${p.kind === 'number' ? 'number' : 'text'}" id="pans" ${p.kind === 'number' ? 'inputmode="decimal"' : ''} maxlength="40" placeholder="Your answer" enterkeyhint="send"><button class="big" id="psend">Send</button></form>`;
-    html = `<div class="modal"><div class="card"><div class="cat">Everyone answer!</div><h2>${esc(p.question)}</h2>${inner}
-      <div class="msg" id="pmsg"></div><button class="skip" id="pskip">Not now</button></div></div>`;
   }
   if (key === modalKey) return;
   modalKey = key; el.innerHTML = html;
-  if (key.startsWith('icon')) $('#found').onclick = async () => { await post('/api/icon/found', { pid }); toast(me.flat_points ? 'Found your twin! 👯' : '+2 points!'); refresh(); };
+  if (key.startsWith('pollres')) {
+    $('#pnext').onclick = () => { pollResult = null; drawModal(); };
+    $('#pnext').focus();
+  }
   if (key.startsWith('vote')) {
     const v = me.vote;
     el.querySelectorAll('.ballot button').forEach(b => b.onclick = async () => {
@@ -262,18 +267,6 @@ function drawModal() {
       toast('Vote counted!'); refresh();
     });
     $('#vskip').onclick = () => { dismissedVote = v.id; drawModal(); };
-  }
-  if (key.startsWith('poll')) {
-    const p = me.poll;
-    const send = async (value) => {
-      const r = await post('/api/poll/answer', { pid, value });
-      if (r.error) { $('#pmsg').textContent = r.error; return; }
-      toast('Answer sent! +1'); refresh();
-    };
-    // Only the buttons inside the poll pop-up (el): the "who said it?" card has .opts buttons too.
-    el.querySelectorAll('.opts button').forEach(b => b.onclick = () => send(p.options[+b.dataset.i]));
-    if ($('#pform')) onSubmit('#pform', () => send($('#pans').value));
-    $('#pskip').onclick = () => { dismissedPoll = p.id; drawModal(); };
   }
 }
 
@@ -305,7 +298,8 @@ function drawCard() {
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
      timer: cardTimer, gforce: cardGforce, light: cardLight,
      who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass,
-     tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock }[c.type] || cardConfirm)(c, body);
+     tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock,
+     poll: cardPoll }[c.type] || cardConfirm)(c, body);
   // Move focus to the new card's title, so a screen reader reads the new task
   // instead of staying on the button that was just pressed (which is gone).
   $('#cardtitle').focus({ preventScroll: true });
@@ -723,6 +717,20 @@ function cardWhoSaidIt(c, body) {
     const r = await respond('done', b.dataset.i);
     // ...and turn them back on if the guess didn't go through.
     if (r.error) buttons.forEach(x => x.disabled = false);
+  });
+}
+
+/* poll: tap one answer, then see how everyone voted (drawModal shows pollResult) */
+function cardPoll(c, body) {
+  body.innerHTML = `<div class="opts">${c.options.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
+  const buttons = body.querySelectorAll('.opts button');
+  buttons.forEach(b => b.onclick = async () => {
+    buttons.forEach(x => x.disabled = true);   // one tap, one vote
+    const answer = c.options[+b.dataset.i];
+    const r = await respond('done', answer);
+    if (r.error) { buttons.forEach(x => x.disabled = false); return; }
+    pollResult = { ...r.poll, mine: answer };
+    drawModal();
   });
 }
 

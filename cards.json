@@ -8,8 +8,7 @@
     "tv_photo_limit": 8,
     "skip_wait_seconds": 20,
     "auto_vote_minutes": 30,
-    "auto_vote_open_minutes": 10,
-    "auto_vote_bonus": 5
+    "auto_vote_open_minutes": 10
   },
 
   "draw_things": [
@@ -24,14 +23,6 @@
     "a snowman",
     "Bobby",
     "Kaitlin"
-  ],
-
-  "poll_presets": [
-    { "question": "How many people are at the party?", "kind": "number" },
-    { "question": "What are you drinking?", "kind": "text" },
-    { "question": "Is a hot dog a sandwich?", "kind": "choice", "options": ["Yes", "No", "Chaos"] },
-    { "question": "How long will your 2027 resolution last?", "kind": "choice", "options": ["All year", "A month", "Until tomorrow", "Already broken"] },
-    { "question": "Best snack so far?", "kind": "text" }
   ],
 
   "cards": [
@@ -216,6 +207,47 @@
       "grade": "average_answer", "of": "age", "min_answers": 10,
       "prompt": "Guess the average age of everyone at the party",
       "hint": "Get within 2 years for a shout-out on the TV.",
-      "placeholder": "Age" }
+      "placeholder": "Age" },
+
+    { "id": "poll_2026", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "2026 was a…",
+      "options": ["Banger", "Fine, I guess", "Plot twist", "Please let it end"],
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+
+    { "id": "poll_2027_energy", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "Your 2027 energy:",
+      "options": ["Main character", "Cozy homebody", "Chaos gremlin", "Glow-up era"],
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+
+    { "id": "poll_resolution", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "How long will your 2027 resolution last?",
+      "options": ["All year", "A month", "Until January 2", "Already broken"],
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+
+    { "id": "poll_midnight", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "At midnight you're going for a…",
+      "options": ["Kiss", "Hug", "High-five", "Dramatic toast"],
+      "weights": { "early": 0.5, "mid": 1, "late": 2 },
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+
+    { "id": "poll_stay_up", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "Tonight you're staying up until…",
+      "options": ["Midnight, barely", "1 am", "2 am", "Sunrise"],
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+
+    { "id": "poll_auld_lang", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "How well do you know the words to Auld Lang Syne?",
+      "options": ["Every word", "The first line", "I just hum", "What's that?"],
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+
+    { "id": "poll_luck_food", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "Best New Year's lucky food?",
+      "options": ["Black-eyed peas", "12 grapes at midnight", "Champagne counts", "Pizza, obviously"],
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+
+    { "id": "poll_jan1", "category": "Poll", "type": "poll", "points": 1,
+      "prompt": "New Year's Day plan?",
+      "options": ["Brunch", "Polar plunge", "Couch all day", "Back at it"],
+      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." }
   ]
 }

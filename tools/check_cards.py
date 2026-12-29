@@ -34,10 +34,12 @@ CARD_TYPES = {
     "tilt_carry",
     "face_down",
     "stop_clock",
+    "poll",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
-POLL_KINDS = {"choice", "number", "text"}
+POLL_OPTIONS = (2, 6)  # a poll card has 2 to 6 answers to tap
+POLL_OPTION_CHARS = 30  # each one fits on a phone button and a TV bar
 GRADES = {"minutes_to_midnight", "average_answer"}
 KNOWN_PLACEHOLDERS = {"thing", "albert_handle"}
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
@@ -199,6 +201,23 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         sources = card.get("from")
         if not isinstance(sources, list) or not sources or not all(isinstance(s, str) for s in sources):
             errors.append(f'{where}: who_said_it needs "from": a list of text card ids to quote.')
+    if ctype == "poll" or "options" in card:
+        # "options": the answers to tap, e.g. ["Kiss", "Hug", "High-five"].
+        opts = card.get("options")
+        low, high = POLL_OPTIONS
+        ok = (
+            ctype == "poll"
+            and isinstance(opts, list)
+            and low <= len(opts) <= high
+            and all(isinstance(o, str) and o.strip() and len(o) <= POLL_OPTION_CHARS for o in opts)
+        )
+        if not ok:
+            errors.append(
+                f'{where}: poll cards need "options": {low} to {high} answers, each up to {POLL_OPTION_CHARS} characters'
+                " (and only poll cards have options)."
+            )
+        elif len(set(o.strip().lower() for o in opts)) < len(opts):
+            errors.append(f"{where}: two of the poll options are the same.")
     if ctype == "timer" and (not _is_number(card.get("minutes")) or card["minutes"] <= 0):
         errors.append(f'{where}: timer needs "minutes" greater than 0.')
     if ctype in ("photo", "light") and "camera" in card and card["camera"] not in CAMERAS:
@@ -287,7 +306,6 @@ def validate(data, assets_dir=None):
         "tv_photo_limit",
         "auto_vote_minutes",
         "auto_vote_open_minutes",
-        "auto_vote_bonus",
     ):
         if key in settings and (not _is_number(settings[key]) or settings[key] < 0):
             errors.append(f'settings: "{key}" must be a number, 0 or more.')
@@ -305,19 +323,8 @@ def validate(data, assets_dir=None):
     if "edit me" in handle.lower():
         warnings.append('settings.albert_handle still says "edit me". Put the real payment handle there.')
 
-    presets = data.get("poll_presets", [])
-    if not isinstance(presets, list):
-        errors.append('"poll_presets" must be a list.')
-        presets = []
-    for i, preset in enumerate(presets):
-        where = f"poll preset #{i + 1}"
-        if not isinstance(preset, dict) or not str(preset.get("question", "")).strip():
-            errors.append(f'{where}: needs a "question".')
-            continue
-        if preset.get("kind") not in POLL_KINDS:
-            errors.append(f"{where}: kind must be one of {', '.join(sorted(POLL_KINDS))}.")
-        elif preset["kind"] == "choice" and len(preset.get("options", [])) < 2:
-            errors.append(f"{where}: a choice poll needs at least two options.")
+    if "poll_presets" in data:
+        warnings.append('"poll_presets" is no longer used: polls are cards now (type "poll").')
 
     return errors, warnings
 
