@@ -169,3 +169,66 @@ def test_phone_hashtags_match_the_server(tmp_path):
     result = subprocess.run(["node", str(js)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [game.to_hashtag(s) for s in samples]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_ticker_headlines(tmp_path):
+    """The TV ticker, run in node: every kind of news reads as a headline, guest
+    text is escaped, details win over templates, and filler only pads quiet moments."""
+    tv = (ROOT / "pages" / "tv.html").read_text(encoding="utf-8")
+    esc = re.search(r"^const esc = .*$", tv, re.M).group(0)
+    ticker = tv[tv.index("const TICKER_MIN") : tv.index("function drawFeed")]
+    feed = [
+        {"t": 1, "name": "Ann", "result": "done", "prompt": "Get a drink.", "points": 1},
+        {"t": 2, "name": "Bob <i>", "result": "declined", "prompt": "Build a lego model", "points": 0},
+        {"t": 3, "name": "Cat", "result": "bonus", "prompt": "Grabbed the flash QR", "points": 3},
+        {"t": 4, "name": "Dee", "result": "streak", "prompt": "is on a 5-task streak!", "points": 0},
+        {
+            "t": 5,
+            "name": "Eve",
+            "result": "milestone",
+            "prompt": "completed task #100 of the night! 🎉",
+            "points": 0,
+        },
+        {
+            "t": 6,
+            "name": "Fay",
+            "result": "done",
+            "prompt": "x",
+            "points": 1,
+            "detail": "🎯 2027 resolution, spotted by Fay: #LearnGuitar",
+        },
+        {"t": 7, "name": "Gus", "result": "done", "prompt": "Take a selfie", "points": 3, "photo": True},
+    ]
+    js = tmp_path / "ticker.js"
+    js.write_text(
+        esc
+        + "\n"
+        + ticker
+        + f"const feed = {json.dumps(feed)};\n"
+        + "console.log(JSON.stringify({\n"
+        + "  heads: feed.map(headline),\n"
+        + "  again: feed.map(headline),\n"
+        + "  quiet: tickerItems(feed.slice(0, 2)).length,\n"
+        + "  busy: tickerItems(feed.concat(feed)).length,\n"
+        + "  empty: tickerItems([]).length,\n"
+        + "  fillers: FILLER.length,\n"
+        + "}));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    heads = out["heads"]
+    assert heads == out["again"]  # the same headline every refresh, so the ticker doesn't jump
+    assert all("undefined" not in h and "null" not in h for h in heads)
+    assert "<b>Ann</b>" in heads[0] and '"Get a drink."' in heads[0]
+    assert "Bob &lt;i&gt;" in heads[1] and "<i>" not in heads[1]  # guest names are escaped
+    assert "<b>Cat</b>" in heads[2] and "3" in heads[2]
+    assert "is on a 5-task streak!" in heads[3]
+    assert "completed task #100" in heads[4]
+    assert heads[5] == "🎯 2027 resolution, spotted by <b>Fay</b>: #LearnGuitar (+1)"
+    assert heads[6].endswith("📸 Photo on the big screen.")
+    assert out["quiet"] == 8  # 2 real headlines + 6 fillers
+    assert out["busy"] == 14  # plenty of news: no fillers
+    assert out["empty"] == 8 and out["fillers"] >= 8  # a fresh party still has a ticker

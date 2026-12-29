@@ -358,11 +358,93 @@ function flyHome(p) {
 
 /* ---------------- news-ticker feed ---------------- */
 let lastFeed = '';
+/* The ticker reads like an old city-builder news crawl: everything guests do
+   becomes a deadpan local-news headline. Each kind of news has a few
+   templates; which one is picked depends on the name and time, so a headline
+   never changes while it scrolls. */
+const TICKER_MIN = 8;   // fewer real headlines than this: mix in filler news
+const HEADLINES = {
+  done: [
+    (n, p, pts) => `${n} completes ${p}. Neighbors impressed. (+${pts})`,
+    (n, p, pts) => `BREAKING: ${n} finishes ${p}; scoreboard updated (+${pts})`,
+    (n, p, pts) => `${n} awarded ${pts} pts for ${p}. City Hall applauds.`,
+    (n, p) => `Local resident ${n} completes ${p}. Officials call it "a strong start."`,
+    (n, p) => `Sources confirm ${n} has done ${p}.`,
+  ],
+  declined: [
+    (n, p) => `${n} passes on ${p}. Officials "disappointed but understanding."`,
+    (n, p) => `${p} rejected by ${n}; task returned to the deck.`,
+    (n, p) => `${n} skips ${p}, citing "vibes."`,
+  ],
+  bonus: [
+    (n, p, pts) => `City Hall awards ${n} a ${pts}-point bonus: ${p}.`,
+    (n, p, pts) => `${n} collects ${pts} bonus pts (${p}). Rivals furious.`,
+  ],
+  streak: [
+    (n, p) => `${n} ${p} Experts urge everyone else to keep up.`,
+    (n, p) => `Momentum report: ${n} ${p}`,
+  ],
+  milestone: [
+    (n, p) => `City celebrates as ${n} ${p}`,
+  ],
+};
+// Original filler news for quiet moments.
+const FILLER = [
+  'Snack reserves holding steady, says Kitchen Authority.',
+  'Crispy the dog denies involvement in missing appetizers.',
+  'Confetti futures up 12% ahead of midnight.',
+  'Unusual levels of fun reported in the living room district.',
+  'Forecast: 100% chance of a countdown later tonight.',
+  'Zoning board approves party expansion into the kitchen.',
+  'Scientists confirm 2027 is still on schedule.',
+  'Delays reported at the bathroom; guests advised to plan ahead.',
+  'City Hall reminds residents to hydrate between toasts.',
+  'Disco ball sightings on the rise downtown.',
+  'Ice supply "probably fine," officials say.',
+  'Study finds 9 out of 10 guests prefer the snack table.',
+  'Playlist committee rejects motion to play that song again.',
+  'Couch occupancy reaches record high.',
+  'Hosts Bobby and Kaitlin approve tonight\'s fun budget.',
+  'Midnight remains at 12:00, sources say.',
+  'Local man insists he can do the worm. Investigation ongoing.',
+  'Party splines reticulated. Fun levels nominal.',
+];
+// Shuffled once when the TV page opens, so the fillers vary between parties
+// but stay put (and the ticker doesn't restart) while the page is open.
+const FILLER_ORDER = FILLER.map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+
+function tickerHash(s) {
+  let h = 0;
+  for (const ch of s) h = (h * 31 + ch.codePointAt(0)) | 0;
+  return Math.abs(h);
+}
+// One headline (as HTML) for one feed item from the server.
+function headline(f) {
+  const name = `<b>${esc(f.name)}</b>`;
+  // A card's own TV sentence (e.g. "🎯 2027 resolution, spotted by Ann: #LearnGuitar") beats a template.
+  if (f.detail) return esc(f.detail).replace(esc(f.name), name) + (f.points ? ` (+${f.points})` : '');
+  const short = f.prompt.length > 60 ? f.prompt.slice(0, 57).trimEnd() + '…' : f.prompt;
+  const task = f.result === 'streak' || f.result === 'milestone' || f.result === 'bonus' ? esc(short) : `"${esc(short)}"`;
+  const options = HEADLINES[f.result] || HEADLINES.done;
+  let text = options[tickerHash(f.name + f.t + f.result) % options.length](name, task, f.points);
+  if (f.photo) text += ' 📸 Photo on the big screen.';
+  return text;
+}
+// The headlines to scroll: real news, with filler slipped in between when there isn't enough.
+function tickerItems(feed) {
+  const news = feed.map(headline);
+  const needed = Math.max(0, TICKER_MIN - news.length);
+  const fillers = FILLER_ORDER.slice(0, needed).map(esc);
+  const out = [];
+  while (news.length || fillers.length) {
+    if (news.length) out.push(news.shift());
+    if (fillers.length) out.push(fillers.shift());
+  }
+  return out;
+}
+
 function drawFeed(feed) {
-  const items = feed.map(f => {
-    const verb = f.result === 'done' ? '✅ completed' : f.result === 'declined' ? '⏭️ skipped' : f.result === 'streak' ? '🔥' : f.result === 'milestone' ? '' : '⭐';
-    return `<span><b>${esc(f.name)}</b> ${verb} ${esc(f.prompt)}</span>`;
-  }).join('');
+  const items = tickerItems(feed).map(h => `<span>${h}</span>`).join('');
   if (items === lastFeed) return;     // rebuilding restarts the scroll, so only do it on news
   lastFeed = items;
   $('#feed').innerHTML = items ? `<div class="track">${items}${items}</div>` : '';
