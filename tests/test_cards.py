@@ -115,7 +115,7 @@ def edited(mutate):
             "no card with that id",
         ),
         (
-            lambda d: d["cards"][0].update(type="number", grade="average_answer", of="lego"),
+            lambda d: d["cards"][0].update(type="number", grade="average_answer", of="duplo"),
             "not a number card",
         ),
         (
@@ -124,7 +124,7 @@ def edited(mutate):
         ),
         (lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["nope"]}), "no card with that id"),
         (
-            lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["lego"]}),
+            lambda d: d["cards"][0].update(type="who_said_it", **{"from": ["duplo"]}),
             "not a text or haiku card",
         ),
         (lambda d: d["settings"].update(skip_wait_seconds=-5), '"skip_wait_seconds" must be a number'),

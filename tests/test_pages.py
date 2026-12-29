@@ -180,7 +180,7 @@ def test_ticker_headlines(tmp_path):
     ticker = tv[tv.index("const TICKER_MIN") : tv.index("function drawFeed")]
     feed = [
         {"t": 1, "name": "Ann", "result": "done", "prompt": "Get a drink.", "points": 1},
-        {"t": 2, "name": "Bob <i>", "result": "declined", "prompt": "Build a lego model", "points": 0},
+        {"t": 2, "name": "Bob <i>", "result": "declined", "prompt": "Build a Duplo model", "points": 0},
         {"t": 3, "name": "Cat", "result": "bonus", "prompt": "Grabbed the flash QR", "points": 3},
         {"t": 4, "name": "Dee", "result": "streak", "prompt": "is on a 5-task streak!", "points": 0},
         {
