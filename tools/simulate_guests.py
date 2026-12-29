@@ -4,8 +4,8 @@
     python tools/simulate_guests.py --players 10 --minutes 5
 
 Start the server first (make run). The bots join, answer cards, upload
-little generated pictures, answer polls and find their icon twin, so the
-TV scoreboard, bouncing photos and host moments all have something to show.
+little generated pictures and answer poll cards, so the TV scoreboard,
+bouncing photos and poll tallies all have something to show.
 Uses only the standard library plus Pillow (already a dependency).
 """
 
@@ -86,15 +86,9 @@ def play_card(base, pid, name, card, decline_rate, can_skip=True):
         answer = str(random.randint(5, 300))
     elif ctype == "gforce":
         answer = f"{random.uniform(1.0, 6.0):.2f}"
+    elif ctype == "poll":
+        answer = random.choice(card["options"])
     return call(base, "/api/card/respond", {"pid": pid, "card_id": cid, "action": "done", "answer": answer})
-
-
-def poll_answer(poll):
-    if poll["kind"] == "choice":
-        return random.choice(poll["options"])
-    if poll["kind"] == "number":
-        return str(random.randint(5, 30))
-    return random.choice(WORDS)
 
 
 failures = []  # bots that could not play at all; main() exits non-zero if any
@@ -110,11 +104,6 @@ def bot(base, name, stop_at, pace, decline_rate):
     while time.time() < stop_at:
         time.sleep(random.uniform(0.5, 1.5) * pace)
         me = call(base, f"/api/me?pid={pid}")
-        poll, icon = me.get("poll"), me.get("icon")
-        if poll and not poll["answered"]:
-            call(base, "/api/poll/answer", {"pid": pid, "value": poll_answer(poll)})
-        if icon and not icon["found"]:
-            call(base, "/api/icon/found", {"pid": pid})
         if me.get("card"):
             result = play_card(base, pid, name, me["card"], decline_rate, can_skip=not me.get("skip_wait"))
             if "error" in result:

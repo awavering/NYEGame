@@ -42,6 +42,7 @@ picture from `pages/assets/` above the prompt.
 | `stop_clock` | stop a clock at `"target_seconds"`; the numbers vanish after `"hide_after"` seconds; +2 within 0.1s |
 | `haiku` | three lines with the 5-7-5 rules, a live (rough) syllable count per line, and a warning if a line looks off; they can send it anyway |
 | `who_said_it` | another guest's answer and a button per name; guess who wrote it (set `from`) |
+| `poll` | a button per answer in `"options"` (2 to 6, up to 30 characters each). After tapping one, the phone shows how everyone has voted so far, and every 3rd answer puts the tally on the TV (no names) |
 
 After editing, run `python tools/check_cards.py` to catch mistakes (duplicate ids, a missing
 setting, a typo in a card type). The server runs the same check on every save and, if
@@ -118,10 +119,8 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 
 ## Host page
 
-- **Poll**: ask everyone at once (presets from `poll_presets`, or type your own).
-  Results show on the TV as bars, a number summary, or word chips.
 - **Party pulse** (top of the page): tasks done in the last 10 minutes with a one-hour trend
-  (a dip is a good moment for a poll, flash QR or vote), how many phones are active right now
+  (a dip is a good moment for a vote), how many phones are active right now
   out of everyone who joined, guests stuck on the same card for 20+ minutes, cards skipped more
   often than done (cut them from `cards.json` mid-party if you like), and a count of answers
   turned away, failed uploads and server errors. The **All prompts** page shows each card's
@@ -130,22 +129,19 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 - **Vote: best of the night**: "Vote: best photo" or "Vote: best haiku" puts a ballot on every
   phone (up to the 24 newest photos on the TV, or tonight's haikus without names). Nobody can
   vote for their own, and they can change their vote until you close it. The TV shows how many
-  have voted (not who's ahead). **Close vote & show winner** gives the winner the bonus (ties all
+  have voted (not who's ahead). **Close vote & show winner** gives the winner +1 (ties all
   win) and shows them on the TV with confetti for 30 seconds.
   **It starts by itself 30 minutes before midnight** (best photo, or best haiku if there aren't
-  two photos) and closes 10 minutes later. Change it with `auto_vote_minutes` (0 turns it off),
-  `auto_vote_open_minutes` and `auto_vote_bonus` in the settings of `cards.json`. It won't
+  two photos) and closes 10 minutes later. Change it with `auto_vote_minutes` (0 turns it off)
+  and `auto_vote_open_minutes` in the settings of `cards.json`. It won't
   interrupt a vote you started yourself, and it isn't started late if the server was down.
-- **Icon match**: gives pairs of players the same emoji; they find each other.
-- **Flash QR**: puts a timed QR code on the TV; anyone who scans it in time gets bonus points.
 - **Midnight**: happens by itself. In the last minute the TV shows a giant countdown, then
   the finale: final scores (tied players share a medal), confetti, and a slideshow of the
   night's photos. Phones show each guest's score and place. "Finale off" resumes the game.
 - **End the game early**: the same finale screen, but "Thanks for playing!" instead of
   Happy New Year. For parties that wrap up before midnight.
-- **Polls** close when you press Close poll; the final results stay on the TV for 20 seconds.
-- **Poll log**: every poll from tonight with its top answer. **Show on TV** brings a poll's
-  final results back (no new answers) and keeps them up until you press Clear from TV.
+- **Polls so far**: each poll card someone has answered, with the votes for each answer.
+  Polls are ordinary cards now (type `poll`), dealt like any other.
 - **Photos**: tap one to hide or show it on the TV.
 - **Players**: the ✕ next to a name removes that player (say, a prank name from someone who
   found the link). Their name leaves the scoreboard and TV feed, their photos are hidden, and
@@ -163,16 +159,16 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 
 ## Scoring
 
-Completing a card earns its `points`. Skipping earns 0. Poll answers earn 1, icon match 2,
-flash QR 3 (adjustable), midnight guess within 10 minutes +2.
+Completing a card earns its `points`. Skipping earns 0. Winning the vote earns 1,
+a midnight guess within 10 minutes +2.
 
 **Flat points (on for the party):** `"flat_points": true` in the settings makes every task
 worth 1 point, so the score is simply how many tasks someone has done, and phones say "tasks"
 instead of "points". Each card's own `points` and every bonus are ignored. A great result
 (a compass bullseye, a perfect stop-the-clock, guessing before asking, a smooth champagne
 carry, a close guess at the average age or minutes to midnight) gets a shout-out on the TV
-instead, and the vote winner, flash QR and icon twin get a ticker shout-out but no points.
-Poll answers aren't tasks, so they earn nothing. Set it to `false` to go back to the points below.
+instead. Winning the vote still earns 1 (on top of the big TV reveal). Set it to `false` to
+go back to the points below.
 
 Without flat points, points should match effort. Text answers and "Done" buttons can't be
 checked, so they're worth 1. Photos, drawings and sensor challenges are worth 2 to 5. Skipping is free once,
@@ -185,7 +181,7 @@ Every time you start a new game, the one that just ended is saved in a dated fol
 for example `archive/2026-12-31/` (a second game the same day gets `2026-12-31-2`):
 
 - `state.json`: the players and their scores, every card that was done or skipped (who,
-  when, the prompt, the answer, the points), and every poll answer anyone gave.
+  when, the prompt, the answer, the points), and every poll card answer anyone gave.
 - `uploads/`: all the photos and drawings.
 - `cards.json`: the cards as they were that night.
 

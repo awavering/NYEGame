@@ -17,9 +17,9 @@ Map of this file (top to bottom):
   Time         hours_to_midnight() / current_phase() drive card weights
   Dealing      pick_card() chooses the next card, finish() records the result
   Pages + QR   the HTML pages and generated QR images
-  Player API   what phones call (/api/me, /api/card/*, /api/poll/answer, ...)
+  Player API   what phones call (/api/me, /api/card/*, /api/vote, ...)
   TV API       /api/tv: everything the big screen shows, in one response
-  Host API     /api/host/*: polls, icon match, flash QR, finale, photo hiding
+  Host API     /api/host/*: votes, finale, photo hiding, players
                (the midnight finale also switches itself on: check_midnight())
 
 Adding a card type (full checklist in DEVELOPMENT.md):
@@ -80,37 +80,8 @@ PORT = int(os.environ.get("PORT", "5000"))
 TZ = ZoneInfo(os.environ.get("TZ_NAME", "America/Denver"))
 # For testing you can fake the countdown, e.g. MIDNIGHT_ISO=2026-10-16T00:00:00
 MIDNIGHT_ISO = os.environ.get("MIDNIGHT_ISO")
-# How long a closed poll's results stay on the TV before it goes back to normal.
-POLL_RESULTS_SECONDS = 20
-# How long a flash QR stays on the TV unless the host picks another time.
-FLASH_SECONDS = 15
-# How many old polls the host page remembers.
-POLL_LOG_SIZE = 50
 # How long the mascot stays on the TV saying a guest's caption (a newer caption replaces it sooner).
 MASCOT_LINE_SECONDS = 180
-
-ICONS = [
-    "🦄",
-    "🍕",
-    "🐙",
-    "🚀",
-    "🎸",
-    "🌵",
-    "🍩",
-    "🦖",
-    "🎈",
-    "🐢",
-    "🍔",
-    "🦊",
-    "🎯",
-    "🐼",
-    "🍉",
-    "👾",
-    "🎩",
-    "🐝",
-    "🍿",
-    "🦋",
-]
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
@@ -186,11 +157,7 @@ def fresh_state():
         "history": [],  # every completed / declined / bonus event
         "assigned": {},  # card_id -> times handed out
         "photos": [],  # uploaded pictures
-        "poll": None,  # the current poll (the one the TV can show)
-        "poll_log": [],  # earlier polls, oldest first, so the host can show them again
-        "poll_answers": [],  # every poll answer ever given, in order (for the archive)
-        "icon_sync": None,
-        "flash": None,
+        "poll_answers": [],  # every poll card answer, in order (for the archive's Polls list)
         "finale": False,  # False, "midnight" (Happy New Year) or "thanks" (host ended early)
         "midnight_done": False,  # the automatic midnight finale has happened
         "mascot_line": None,  # latest caption for the TV mascot: {text, name, pid, t}
@@ -286,12 +253,12 @@ def today():
 def archive_game():
     """Save the current game into archive/<date>/. Call while holding lock.
 
-    The folder gets state.json (players, every card result, polls and poll
-    answers), the photos, and the cards.json that was used, so an old game
+    The folder gets state.json (players, every card result, poll answers
+    included), the photos, and the cards.json that was used, so an old game
     can still be read later. Returns the folder name, or None if the game is
     empty (so pressing Reset twice does not leave empty folders behind)."""
     photos = [n for n in os.listdir(UPLOADS) if n.endswith(".jpg")]
-    played = state["players"] or state["history"] or state["poll"] or state["poll_log"]
+    played = state["players"] or state["history"]
     if not (played or photos):
         return None
     # Two games on one day get 2026-12-31 and 2026-12-31-2.
@@ -460,21 +427,23 @@ def archive_names():
 def archive_polls(game):
     """Every poll of a past game with its answers: [{question, kind, answers: [{name, value}]}].
 
-    The poll log holds the last polls of the night with each guest's final
-    answer. Polls that fell off that log are rebuilt from poll_answers."""
+    Poll cards are rebuilt from poll_answers. Games from before poll cards
+    had host polls instead: a current poll and a poll log, read here too."""
     names = {pid: p["name"] for pid, p in game["players"].items()}
     polls, seen = [], set()
-    for poll in game["poll_log"] + ([game["poll"]] if game["poll"] else []):
+    old_polls = game.get("poll_log", []) + ([game["poll"]] if game.get("poll") else [])
+    for poll in old_polls:
         seen.add(poll["id"])
         answers = [{"name": names.get(pid, "?"), "value": v} for pid, v in poll["answers"].items()]
         polls.append(
             {"question": poll["question"], "kind": poll["kind"], "t": poll.get("t"), "answers": answers}
         )
     older = {}
-    for a in game["poll_answers"]:
+    for a in game.get("poll_answers", []):
         if a["poll_id"] not in seen:
             poll = older.setdefault(
-                a["poll_id"], {"question": a["question"], "kind": "text", "t": a["t"], "latest": {}}
+                a["poll_id"],
+                {"question": a["question"], "kind": a.get("kind", "text"), "t": a["t"], "latest": {}},
             )
             poll["latest"][a["pid"]] = {
                 "name": a["name"],
@@ -737,6 +706,7 @@ def public_card(p):
         "target_seconds": card.get("target_seconds"),
         "hide_after": card.get("hide_after"),
         "hashtag": card.get("hashtag"),  # turn the answer into a #Hashtag
+        "options": card.get("options"),  # poll cards: the buttons to pick from
         "started_at": cur.get("started_at"),
     }
     if card["type"] == "timer" and cur.get("started_at"):
@@ -771,7 +741,8 @@ def add_moment(pid, kind, text="", **extra):
     """Queue something for the TV to show. Call while holding lock.
 
     kind is "line" (one sentence, e.g. from a card's "tv_line"), "haiku"
-    (extra lines=[...]), or "streak" / "milestone" (shown in the ticker, not full screen).
+    (extra lines=[...]), "poll" (a poll card's tally: question, bars, total),
+    or "streak" / "milestone" (shown in the ticker, not full screen).
     The TV shows each new one once; see playSpotlight() in tv.html."""
     p = state["players"][pid]
     moment = {
@@ -866,11 +837,9 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, br
 
 
 def add_event(pid, text, points):
-    """Award points that are not tied to a card (polls, icon match, flash QR).
-    With flat points it's still recorded (the ticker gives a shout-out) but earns nothing."""
+    """Award points that are not tied to a card (today: winning the vote).
+    It goes in the history, so the ticker shows it too."""
     p = state["players"][pid]
-    if flat_points():
-        points = 0
     p["points"] += points
     state["history"].append(
         {
@@ -950,11 +919,6 @@ def archive_photo(name, file):
     return send_from_directory(os.path.join(ARCHIVE, name, "uploads"), file)
 
 
-@app.get("/f/<token>")
-def flash_page(token):
-    return send_from_directory(PAGES, "claim.html")
-
-
 @app.get("/photos/<path:name>")
 def photo_file(name):
     return send_from_directory(UPLOADS, name)
@@ -1016,10 +980,9 @@ def base_url():
 def qr_response(url, cacheable=False):
     """PNG of a QR code for `url`.
 
-    Secret and flash codes never change for a given path, so browsers may
-    cache them. (The TV redraws the flash overlay every tick; without caching
-    it re-downloads the image each time and flickers.) The join code depends
-    on this machine's current address, so it is never cached."""
+    A code that never changes for a given path may be cached by browsers
+    (cacheable=True). The join code depends on this machine's current
+    address, so it is never cached."""
     img = qrcode.make(url, box_size=12, border=2)
     buf = io.BytesIO()
     img.save(buf, "PNG")
@@ -1032,11 +995,6 @@ def qr_response(url, cacheable=False):
 @app.get("/qr/join.png")
 def qr_join():
     return qr_response(base_url() + "/play")
-
-
-@app.get("/qr/flash/<token>.png")
-def qr_flash(token):
-    return qr_response(f"{base_url()}/f/{token}", cacheable=True)
 
 
 # --------------------------------------------------------------------------
@@ -1064,31 +1022,6 @@ def api_join():
     return jsonify({"pid": pid})
 
 
-def poll_view_for(pid):
-    poll = state["poll"]
-    if not poll or not poll["open"]:
-        return None
-    return {
-        "id": poll["id"],
-        "question": poll["question"],
-        "kind": poll["kind"],
-        "options": poll.get("options", []),
-        "answered": pid in poll["answers"],
-    }
-
-
-def icon_view_for(pid):
-    sync = state["icon_sync"]
-    if not sync or pid not in sync["assign"]:
-        return None
-    return {
-        "id": sync["id"],
-        "emoji": sync["assign"][pid],
-        "found": pid in sync["found"],
-        "group": sync["group_size"][pid],
-    }
-
-
 @app.get("/api/me")
 def api_me():
     pid = request.args.get("pid", "")
@@ -1109,10 +1042,8 @@ def api_me():
                 "name": p["name"],
                 "points": p["points"],
                 "card": None if state["finale"] else public_card(p),
-                "poll": poll_view_for(pid),
                 "flat_points": flat_points(),  # every task 1 point: the phone says "tasks"
                 "vote": vote_view_for(pid),
-                "icon": icon_view_for(pid),
                 "finale": bool(state["finale"]),
                 "finale_kind": finale_kind(),
                 "rank": rank,
@@ -1230,6 +1161,32 @@ def api_respond():
             note = "Beautiful. 🌸 Look at the TV!"
             # Shown without the poet's name: haikus are also "Who said it?" quotes.
             add_moment(pid, "haiku", lines=lines)
+
+        if t == "poll":
+            # The phone sends the option tapped, word for word.
+            if answer not in card["options"]:
+                return jsonify({"error": "Tap one of the answers."}), 400
+            # Also kept in poll_answers, so the archive can list the night's polls.
+            state["poll_answers"].append(
+                {
+                    "t": time.time(),
+                    "poll_id": card["id"],
+                    "question": card["prompt"],
+                    "kind": "choice",
+                    "pid": pid,
+                    "name": p["name"],
+                    "value": answer,
+                }
+            )
+            result = finish(pid, card, "done", answer=answer, note="Thanks for voting!")
+            tally = poll_tally(card)  # this answer included
+            if tally["total"] % POLL_TV_EVERY == 0:
+                # Every few answers the TV shows the running tally (no names).
+                add_moment(pid, "poll", question=card["prompt"], bars=tally["bars"], total=tally["total"])
+                save()
+            # The phone shows the results so far straight after answering.
+            result["poll"] = {"question": card["prompt"], **tally}
+            return jsonify(result)
 
         if t in ("text", "number", "gforce"):
             answer = str(answer or "").strip()[:60]
@@ -1411,108 +1368,9 @@ COMPASS_BULLSEYE = 15  # degrees: this close to the target earns a +2 bonus (ind
 HAIKU_LINE_CHARS = 50  # per line; a 7-syllable line is rarely over 40 characters
 
 
-@app.post("/api/flash/claim")
-def api_flash_claim():
-    data = request.get_json(silent=True) or {}
-    pid, token = data.get("pid"), data.get("token")
-    with lock:
-        p = state["players"].get(pid)
-        if not p:
-            return jsonify({"error": "Join the game first, then scan again.", "need_join": True}), 404
-        fl = state["flash"]
-        if not fl or fl["token"] != token:
-            return jsonify({"error": "That QR code has expired."}), 400
-        if time.time() > fl["until"]:
-            return jsonify({"error": "Too slow! That QR code has expired."}), 400
-        if pid in fl["claimed"]:
-            return jsonify({"ok": True, "note": "You already grabbed this one."})
-        fl["claimed"].append(pid)
-        add_event(pid, "Grabbed the flash QR", fl["bonus"])
-        save()
-        return jsonify({"ok": True, "note": f"+{fl['bonus']} points!"})
-
-
-@app.post("/api/poll/answer")
-def api_poll_answer():
-    data = request.get_json(silent=True) or {}
-    pid, value = data.get("pid"), str(data.get("value", "")).strip()[:40]
-    with lock:
-        get_player(pid)  # 404s for an unknown player
-        poll = state["poll"]
-        if not poll or not poll["open"]:
-            return jsonify({"error": "This poll is closed."}), 400
-        if not value:
-            return jsonify({"error": "Please answer."}), 400
-        if poll["kind"] == "choice" and value not in poll["options"]:
-            return jsonify({"error": "Pick one of the options."}), 400
-        if poll["kind"] == "number":
-            try:
-                float(value)
-            except ValueError:
-                return jsonify({"error": "That needs to be a number."}), 400
-        first = pid not in poll["answers"]
-        poll["answers"][pid] = value
-        # poll["answers"] only keeps each guest's latest answer, and old polls
-        # drop off the poll log. This list keeps every answer for the archive.
-        state["poll_answers"].append(
-            {
-                "t": time.time(),
-                "poll_id": poll["id"],
-                "question": poll["question"],
-                "pid": pid,
-                "name": state["players"][pid]["name"],
-                "value": value,
-            }
-        )
-        if first and not flat_points():  # with flat points a poll answer isn't a task
-            add_event(pid, "Answered a poll", 1)
-        save()
-        return jsonify({"ok": True})
-
-
-@app.post("/api/icon/found")
-def api_icon_found():
-    data = request.get_json(silent=True) or {}
-    pid = data.get("pid")
-    with lock:
-        get_player(pid)
-        sync = state["icon_sync"]
-        if sync and pid in sync["assign"] and pid not in sync["found"]:
-            sync["found"].append(pid)
-            add_event(pid, "Found their icon twin", 2)
-            save()
-        return jsonify({"ok": True})
-
-
 # --------------------------------------------------------------------------
 # TV API
 # --------------------------------------------------------------------------
-def poll_summary(poll):
-    answers = list(poll["answers"].values())
-    out = {
-        "id": poll["id"],
-        "question": poll["question"],
-        "kind": poll["kind"],
-        "open": poll["open"],
-        "count": len(answers),
-        "options": poll.get("options", []),
-    }
-    if poll["kind"] == "choice":
-        out["counts"] = {o: answers.count(o) for o in poll["options"]}
-    elif poll["kind"] == "number":
-        nums = sorted(float(a) for a in answers)
-        out["numbers"] = nums[:60]
-        if nums:
-            out["avg"] = round(sum(nums) / len(nums), 1)
-            out["min"], out["max"] = nums[0], nums[-1]
-    else:
-        counts = {}
-        for a in answers:
-            counts[a.lower()] = counts.get(a.lower(), 0) + 1
-        out["words"] = sorted(counts.items(), key=lambda kv: -kv[1])[:40]
-    return out
-
-
 # --------------------------------------------------------------------------
 # Party pulse and problem counts, for the host page
 # --------------------------------------------------------------------------
@@ -1614,6 +1472,7 @@ def party_pulse():
 # "Best of the night" vote: guests vote for the best photo or haiku
 # --------------------------------------------------------------------------
 VOTE_KINDS = {"photo": "best photo", "haiku": "best haiku"}
+VOTE_WIN_POINTS = 1  # winning the vote is worth one task (the big TV reveal is the real prize)
 VOTE_MAX_ENTRIES = 24  # the newest ones; more than this is too much scrolling on a phone
 VOTE_RESULTS_SECONDS = 30  # how long the winner stays on the TV after the host closes the vote
 
@@ -1639,7 +1498,22 @@ def vote_entries(kind):
     return entries[-VOTE_MAX_ENTRIES:]
 
 
-def start_vote(kind, bonus):
+POLL_TV_EVERY = 3  # a poll card's running tally goes on the TV after every 3rd answer
+
+
+def poll_tally(card):
+    """How tonight's guests answered a poll card: {"bars": [[option, count], ...]
+    in the card's order, "total": answers}. Call while holding lock.
+    Guests the host removed don't count."""
+    counts = dict.fromkeys(card["options"], 0)
+    for h in state["history"]:
+        if h["card_id"] == card["id"] and h["result"] == "done" and h["pid"] in state["players"]:
+            if h["answer"] in counts:  # an option renamed in cards.json since is left out
+                counts[h["answer"]] += 1
+    return {"bars": [[o, n] for o, n in counts.items()], "total": sum(counts.values())}
+
+
+def start_vote(kind):
     """Open a vote on photos or haikus. Call while holding lock (then save()).
     Returns the vote, or None if there are fewer than two things to vote on."""
     entries = vote_entries(kind)
@@ -1652,7 +1526,7 @@ def start_vote(kind, bonus):
         "kind": kind,
         "entries": entries,
         "votes": {},  # voter pid -> entry key
-        "bonus": max(0, bonus),
+        "bonus": VOTE_WIN_POINTS,  # the phone's ballot says what the winner gets
         "open": True,
         "t": time.time(),
     }
@@ -1687,7 +1561,6 @@ def check_auto_vote():
     settings in cards.json (minutes before midnight):
       auto_vote_minutes       when to start, default 30 (0 turns it off)
       auto_vote_open_minutes  how long it stays open, default 10
-      auto_vote_bonus         points for the winner, default 5
     It votes on photos, or on haikus if there aren't two photos yet. It only
     happens once, and not while the host is already running a vote. If the
     server was down for the whole window, it's skipped rather than started late."""
@@ -1702,7 +1575,7 @@ def check_auto_vote():
         state["auto_vote_done"] = True
         if not (vote and vote["open"]):
             for kind in ("photo", "haiku"):
-                started = start_vote(kind, s.get("auto_vote_bonus", 5))
+                started = start_vote(kind)
                 if started:
                     state["auto_vote_id"] = started["id"]
                     break
@@ -1757,32 +1630,6 @@ def vote_for_tv():
     else:
         out["result"] = vote["result"]
     return out
-
-
-def poll_on_tv():
-    """Is the current poll on the TV right now? Call while holding lock.
-
-    An open poll always is. A closed poll shows its final results for
-    POLL_RESULTS_SECONDS, then leaves the TV by itself, unless the host
-    brought it back from the poll log ("pinned"), which stays until hidden."""
-    poll = state["poll"]
-    if not poll:
-        return False
-    if poll["open"] or poll.get("pinned"):
-        return True
-    return time.time() - poll.get("closed_at", 0) <= POLL_RESULTS_SECONDS
-
-
-def retire_poll():
-    """Move the current poll into the log (it is being replaced or hidden)."""
-    poll = state["poll"]
-    if poll:
-        poll["open"] = False
-        poll.setdefault("closed_at", time.time())
-        poll.pop("pinned", None)
-        state["poll_log"].append(poll)
-        del state["poll_log"][:-POLL_LOG_SIZE]  # keep only the most recent ones
-    state["poll"] = None
 
 
 def mascot_line_for_tv():
@@ -1847,26 +1694,6 @@ def api_tv():
                 if not best_g or g > best_g["g"]:
                     best_g = {"name": h["name"], "g": g}
 
-        poll = poll_summary(state["poll"]) if poll_on_tv() else None
-
-        icon = None
-        sync = state["icon_sync"]
-        if sync:
-            icon = {"found": len(sync["found"]), "total": len(sync["assign"])}
-
-        flash = None
-        fl = state["flash"]
-        if fl and time.time() < fl["until"]:
-            flash = {
-                "token": fl["token"],
-                "remaining": round(fl["until"] - time.time()),
-                # exact seconds left, so the TV's timer bar can slide smoothly to the end
-                "ends_in": round(fl["until"] - time.time(), 2),
-                "total": fl.get("seconds", FLASH_SECONDS),
-                "bonus": fl["bonus"],
-                "claimed": len(fl["claimed"]),
-            }
-
         feed = []
         # Skip anything by players the host removed, so a prank name leaves the TV.
         current = [h for h in hist if h["pid"] in state["players"]]
@@ -1907,11 +1734,12 @@ def api_tv():
         feed = sorted(feed, key=lambda f: f["t"])[-10:][::-1]
         # Everything else gets a full-screen moment, like a new photo.
         spotlight = [
-            # Haikus go up anonymously, so the "Who said it?" quiz still works.
+            # Haikus go up anonymously, so the "Who said it?" quiz still works,
+            # and a poll tally has nobody's name on it.
             {
                 k: m[k]
-                for k in ("id", "kind", "name", "text", "lines")
-                if k in m and not (k == "name" and m["kind"] == "haiku")
+                for k in ("id", "kind", "name", "text", "lines", "question", "bars", "total")
+                if k in m and not (k == "name" and m["kind"] in ("haiku", "poll"))
             }
             for m in moments
             if m["kind"] not in ("streak", "milestone")
@@ -1930,10 +1758,7 @@ def api_tv():
                 "leaderboard": leaderboard,
                 "photos": photos,
                 "best_g": best_g,
-                "poll": poll,
                 "vote": vote_for_tv() if vote_on_tv() else None,
-                "icon": icon,
-                "flash": flash,
                 "feed": feed,
                 "moments": spotlight,
                 "mascot_line": mascot_line_for_tv(),
@@ -1999,20 +1824,16 @@ def host_data():
                     for h in state["history"][::-1]
                     if h["result"] == "done" and h["answer"] is not None
                 ][:60],
-                "poll": poll_summary(state["poll"]) if state["poll"] else None,
-                # Every poll tonight, newest first, the current one included.
-                "poll_log": [
-                    {**poll_summary(p), "on_tv": p is state["poll"] and poll_on_tv()}
-                    for p in ([state["poll"]] if state["poll"] else []) + state["poll_log"][::-1]
+                # Poll cards someone has answered, with the answers so far.
+                "polls": [
+                    {"question": c["prompt"], **tally}
+                    for c in load_cards().get("cards", [])
+                    if c.get("type") == "poll"
+                    for tally in [poll_tally(c)]
+                    if tally["total"]
                 ],
-                "icon": (
-                    {"found": len(state["icon_sync"]["found"]), "total": len(state["icon_sync"]["assign"])}
-                    if state["icon_sync"]
-                    else None
-                ),
                 "finale": bool(state["finale"]),
                 "finale_kind": finale_kind(),
-                "presets": load_cards().get("poll_presets", []),
                 "phase": current_phase(),
                 "minutes_to_midnight": round(hours_to_midnight() * 60),
             }
@@ -2145,116 +1966,6 @@ def host_archive_game(name):
     )
 
 
-@app.post("/api/host/poll")
-def host_poll():
-    check_host()
-    data = request.get_json(silent=True) or {}
-    question = (data.get("question") or "").strip()
-    kind = data.get("kind", "text")
-    options = [o.strip() for o in data.get("options", []) if o.strip()]
-    if not question or kind not in ("choice", "number", "text"):
-        return jsonify({"error": "Need a question and a kind."}), 400
-    if kind == "choice" and len(options) < 2:
-        return jsonify({"error": "Choice polls need at least two options."}), 400
-    with lock:
-        retire_poll()  # the previous poll (and its answers) goes into the log
-        state["poll"] = {
-            "id": uuid.uuid4().hex[:6],
-            "question": question,
-            "kind": kind,
-            "options": options,
-            "answers": {},
-            "open": True,
-            "t": time.time(),
-        }
-        save()
-    return jsonify({"ok": True})
-
-
-@app.post("/api/host/poll/<action>")
-def host_poll_action(action):
-    """close: stop taking answers. clear: take it off the TV (into the log).
-    show: put a poll's final results back on the TV, by id, until cleared."""
-    check_host()
-    if action not in ("close", "clear", "show"):
-        return jsonify({"error": "Unknown action."}), 400
-    with lock:
-        if action == "close" and state["poll"]:
-            state["poll"]["open"] = False
-            state["poll"]["closed_at"] = time.time()
-        elif action == "clear":
-            retire_poll()
-        elif action == "show":
-            poll_id = (request.get_json(silent=True) or {}).get("id")
-            current = state["poll"]
-            if not (current and current["id"] == poll_id):
-                old = next((p for p in state["poll_log"] if p["id"] == poll_id), None)
-                if not old:
-                    return jsonify({"error": "That poll isn't in the log."}), 404
-                retire_poll()
-                state["poll_log"].remove(old)
-                state["poll"] = current = old
-            # A re-shown poll is closed (no new answers) and stays on the TV.
-            if not current["open"]:
-                current["pinned"] = True
-        save()
-    return jsonify({"ok": True})
-
-
-@app.post("/api/host/icons/<action>")
-def host_icons(action):
-    check_host()
-    if action not in ("start", "clear"):
-        return jsonify({"error": "Unknown action."}), 400
-    with lock:
-        if action == "clear":
-            state["icon_sync"] = None
-            save()
-            return jsonify({"ok": True})
-        pids = list(state["players"].keys())
-        if len(pids) < 2:
-            return jsonify({"error": "Need at least two players."}), 400
-        random.shuffle(pids)
-        groups = [pids[i : i + 2] for i in range(0, len(pids), 2)]
-        if len(groups[-1]) == 1:  # odd one out joins the previous pair
-            groups[-2].extend(groups.pop())
-        icons = random.sample(ICONS, min(len(groups), len(ICONS)))
-        assign, group_size = {}, {}
-        for i, g in enumerate(groups):
-            for pid in g:
-                assign[pid] = icons[i % len(icons)]
-                group_size[pid] = len(g)
-        state["icon_sync"] = {
-            "id": uuid.uuid4().hex[:6],
-            "assign": assign,
-            "group_size": group_size,
-            "found": [],
-        }
-        save()
-    return jsonify({"ok": True})
-
-
-@app.post("/api/host/flash")
-def host_flash():
-    check_host()
-    data = request.get_json(silent=True) or {}
-    try:
-        seconds = max(10, min(int(data.get("seconds", FLASH_SECONDS)), 600))
-        bonus = max(1, min(int(data.get("bonus", 3)), 20))
-    except (TypeError, ValueError):
-        return jsonify({"error": "Seconds and points must be numbers."}), 400
-    with lock:
-        state["flash"] = {
-            "token": uuid.uuid4().hex[:8],
-            "until": time.time() + seconds,
-            "seconds": seconds,
-            "bonus": bonus,
-            "claimed": [],
-        }
-        save()
-    return jsonify({"ok": True})
-
-
 @app.post("/api/host/finale")
 def host_finale():
     check_host()
@@ -2292,7 +2003,7 @@ def host_remove_player():
 
     Their record moves to state["removed_players"] rather than being deleted,
     their photos are hidden (the host can show them again), and their name
-    drops off the scoreboard, the TV feed and the current poll. Their phone
+    drops off the scoreboard, the TV feed and any open vote. Their phone
     goes back to the join screen. Close joining too if they might come back."""
     check_host()
     pid = (request.get_json(silent=True) or {}).get("pid")
@@ -2305,8 +2016,6 @@ def host_remove_player():
         for ph in state["photos"]:
             if ph["pid"] == pid:
                 ph["status"] = "hidden"
-        if state["poll"]:
-            state["poll"]["answers"].pop(pid, None)
         if state["vote"] and state["vote"]["open"]:
             state["vote"]["votes"].pop(pid, None)
             removed_keys = {e["key"] for e in state["vote"]["entries"] if e["pid"] == pid}
@@ -2354,18 +2063,14 @@ def api_vote():
 
 @app.post("/api/host/vote")
 def host_vote_start():
-    """Start a vote: {"kind": "photo" or "haiku", "bonus": points for the winner}."""
+    """Start a vote: {"kind": "photo" or "haiku"}. The winner gets VOTE_WIN_POINTS."""
     check_host()
     data = request.get_json(silent=True) or {}
     kind = data.get("kind")
     if kind not in VOTE_KINDS:
         return jsonify({"error": "Pick photo or haiku."}), 400
-    try:
-        bonus = int(data.get("bonus", 5))
-    except (TypeError, ValueError):
-        return jsonify({"error": "Bonus must be a whole number."}), 400
     with lock:
-        vote = start_vote(kind, bonus)
+        vote = start_vote(kind)
         if not vote:
             return jsonify({"error": f"Need at least two {kind}s to vote on."}), 400
         save()
