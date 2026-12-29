@@ -201,6 +201,24 @@
       "prompt": "Record the highest G force on your phone",
       "hint": "Tap Start, then you have 10 seconds. Shake, swing, spin. Keep a firm grip!" },
 
+    { "id": "champagne_carry", "category": "Sensors", "type": "tilt_carry", "points": 3,
+      "seconds": 20, "max_tilt": 25,
+      "prompt": "Carry a full glass of champagne across the room without spilling",
+      "hint": "Hold your phone flat like a tray and keep walking for 20 seconds. Tilt too far and it spills!",
+      "tv_line": "🥂 {name} carried the champagne across the room without spilling a drop!" },
+
+    { "id": "phone_free_minute", "category": "Challenge", "type": "face_down", "points": 2,
+      "seconds": 60,
+      "prompt": "Put your phone face down for one whole minute",
+      "hint": "Tap Start, then put it face down on a table. Pick it up early and the minute starts over.",
+      "tv_line": "📵 {name} went a whole minute without looking at their phone!" },
+
+    { "id": "stop_clock", "category": "Challenge", "type": "stop_clock", "points": 1,
+      "target_seconds": 10, "hide_after": 3,
+      "prompt": "Stop the clock at exactly 10.00 seconds",
+      "hint": "The clock disappears after 3 seconds, so count in your head. Within 0.1 seconds earns a +2 bonus.",
+      "tv_line": "⏱️ {name} stopped the clock at {answer} seconds" },
+
     { "id": "t_midnight", "category": "Trivia", "type": "number", "points": 1, "grade": "minutes_to_midnight",
       "prompt": "Without looking at a clock, how many minutes until midnight?",
       "placeholder": "Minutes",

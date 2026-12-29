@@ -1797,3 +1797,65 @@ def test_compass_card_sends_its_target_to_the_phone(make_player):
     ann = make_player("Ann")
     ann.give("times_square")
     assert ann.me()["card"]["target"] == {"name": "Times Square", "lat": 40.758, "lng": -73.9855}
+
+
+# ---------------------------------------------------------------- champagne carry, phone-free minute, stop the clock
+
+
+@pytest.mark.parametrize(
+    "tilt, points, note",
+    [
+        ("8", 4, "Smooth as silk! You never tipped it more than 8°. +1 bonus!"),
+        ("19.6", 3, "Not a drop spilled! Your biggest wobble was 20°."),
+    ],
+)
+def test_champagne_carry(client, make_player, tilt, points, note):
+    ann = make_player("Ann")
+    ann.give("champagne_carry")
+    r = ann.respond("champagne_carry", answer=tilt).get_json()
+    assert r["points_earned"] == points and r["note"] == note
+    assert (
+        client.get("/api/tv").get_json()["moments"][-1]["text"]
+        == "🥂 Ann carried the champagne across the room without spilling a drop!"
+    )
+
+
+@pytest.mark.parametrize("tilt", [None, "", "-1", "26"])  # 26° is past max_tilt: that's a spill
+def test_champagne_carry_needs_a_clean_walk(make_player, tilt):
+    ann = make_player("Ann")
+    ann.give("champagne_carry")
+    assert ann.respond("champagne_carry", answer=tilt).status_code == 400
+
+
+def test_phone_free_minute(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    ann.give("phone_free_minute")
+    assert ann.respond("phone_free_minute", answer="60").get_json()["points_earned"] == 2
+    bob.give("phone_free_minute")
+    r = bob.respond("phone_free_minute", answer="42")
+    assert r.status_code == 400 and "whole time" in r.get_json()["error"]
+
+
+@pytest.mark.parametrize(
+    "stopped, points, note",
+    [
+        ("10.04", 3, "Perfect timing! You stopped at 10.04s, only 0.04s off. +2 bonus!"),
+        ("9.5", 1, "You stopped at 9.50s, 0.50s off."),
+        ("12.333", 1, "You stopped at 12.33s, 2.33s off."),
+    ],
+)
+def test_stop_the_clock(make_player, stopped, points, note):
+    ann = make_player("Ann")
+    ann.give("stop_clock")
+    r = ann.respond("stop_clock", answer=stopped).get_json()
+    assert r["points_earned"] == points and r["note"] == note
+
+
+def test_sensor_game_settings_reach_the_phone(make_player):
+    ann = make_player("Ann")
+    ann.give("champagne_carry")
+    card = ann.me()["card"]
+    assert (card["seconds"], card["max_tilt"]) == (20, 25)
+    ann.give("stop_clock")
+    card = ann.me()["card"]
+    assert (card["target_seconds"], card["hide_after"]) == (10, 3)

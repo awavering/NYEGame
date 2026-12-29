@@ -32,6 +32,9 @@ CARD_TYPES = {
     "who_said_it",
     "haiku",
     "compass",
+    "tilt_carry",
+    "face_down",
+    "stop_clock",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
@@ -171,6 +174,28 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         )
         if not ok:
             errors.append(f'{where}: compass needs "target": {{"name": ..., "lat": ..., "lng": ...}}.')
+    # Sensor games: how long they last and how hard they are.
+    #   tilt_carry: "seconds" to walk, "max_tilt" degrees before it spills
+    #   face_down:  "seconds" the phone must lie face down
+    #   stop_clock: "target_seconds" to stop at, "hide_after" seconds before the clock vanishes
+    limits = {
+        "tilt_carry": {"seconds": (5, 120), "max_tilt": (5, 80)},
+        "face_down": {"seconds": (10, 600)},
+        "stop_clock": {"target_seconds": (2, 60), "hide_after": (0, 60)},
+    }
+    for key, (low, high) in limits.get(ctype, {}).items():
+        value = card.get(key)
+        if not _is_number(value) or not low <= value <= high:
+            errors.append(f'{where}: {ctype} needs "{key}", a number from {low} to {high}.')
+    if (
+        ctype == "stop_clock"
+        and _is_number(card.get("hide_after"))
+        and _is_number(card.get("target_seconds"))
+    ):
+        if card["hide_after"] >= card["target_seconds"]:
+            errors.append(
+                f'{where}: "hide_after" must be less than "target_seconds", or the clock never hides.'
+            )
     if ctype == "who_said_it":
         # "from" lists the text cards whose answers can be quoted. Checked
         # against the other cards in validate(), once every id is known.

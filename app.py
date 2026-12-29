@@ -723,6 +723,11 @@ def public_card(p):
         "max_words": card.get("max_words"),
         "claim_bonus": card.get("claim_bonus"),  # label for an honor-system +1 checkbox
         "target": card.get("target"),  # compass cards: the place to point at
+        # Sensor games (see cards.json): tilt_carry, face_down, stop_clock
+        "seconds": card.get("seconds"),
+        "max_tilt": card.get("max_tilt"),
+        "target_seconds": card.get("target_seconds"),
+        "hide_after": card.get("hide_after"),
         "started_at": cur.get("started_at"),
     }
     if card["type"] == "timer" and cur.get("started_at"):
@@ -1131,6 +1136,45 @@ def api_respond():
             if time.time() < cur["started_at"] + card["minutes"] * 60:
                 return jsonify({"error": "Not yet! The timer is still running."}), 400
 
+        if t in ("tilt_carry", "face_down", "stop_clock"):
+            # The phone runs these games and sends one number. Nobody can
+            # check it, but it has to make sense for the game.
+            try:
+                value = float(answer)
+            except (TypeError, ValueError):
+                value = -1
+            if t == "tilt_carry":
+                # The biggest tilt during a walk that didn't spill.
+                if not 0 <= value <= card.get("max_tilt", 25):
+                    return jsonify({"error": "Carry it all the way without spilling first."}), 400
+                answer = str(round(value))
+                if value <= SMOOTH_CARRY_DEGREES:
+                    bonus, note = (
+                        1,
+                        f"Smooth as silk! You never tipped it more than {round(value)}°. +1 bonus!",
+                    )
+                else:
+                    note = f"Not a drop spilled! Your biggest wobble was {round(value)}°."
+            elif t == "face_down":
+                # How long it stayed face down; must be the whole time.
+                if value < card.get("seconds", 60):
+                    return jsonify({"error": "That wasn't the whole time yet. Try again!"}), 400
+                answer = str(round(value))
+                note = "A whole minute without your phone. Impressive!"
+            else:
+                # When they stopped the clock, in seconds.
+                if not 0 < value < 120:
+                    return jsonify({"error": "Start the clock and stop it first."}), 400
+                answer = f"{value:.2f}"
+                off = abs(value - card.get("target_seconds", 10))
+                if off <= STOP_CLOCK_BONUS_SECONDS:
+                    bonus, note = (
+                        2,
+                        f"Perfect timing! You stopped at {value:.2f}s, only {off:.2f}s off. +2 bonus!",
+                    )
+                else:
+                    note = f"You stopped at {value:.2f}s, {off:.2f}s off."
+
         if t == "compass":
             # The phone works out how far off the guest was, in degrees (0 to
             # 180), from its own location and compass. Their location never
@@ -1330,6 +1374,8 @@ def shrink_photo(stream):
     return img
 
 
+SMOOTH_CARRY_DEGREES = 10  # champagne carry: never tilting more than this earns +1
+STOP_CLOCK_BONUS_SECONDS = 0.1  # stop the clock: this close to the target earns +2
 COMPASS_BULLSEYE = 15  # degrees: this close to the target earns a +2 bonus (indoor compasses wobble)
 HAIKU_LINE_CHARS = 50  # per line; a 7-syllable line is rarely over 40 characters
 
