@@ -380,6 +380,11 @@ const HEADLINES = {
     (n, p, pts) => `City Hall awards ${n} a ${pts}-point bonus: ${p}.`,
     (n, p, pts) => `${n} collects ${pts} bonus pts (${p}). Rivals furious.`,
   ],
+  // A bonus worth no points (flat points): a shout-out instead.
+  commend: [
+    (n, p) => `City Hall commends ${n}: ${p}.`,
+    (n, p) => `${n} recognized for outstanding achievement: ${p}.`,
+  ],
   streak: [
     (n, p) => `${n} ${p} Experts urge everyone else to keep up.`,
     (n, p) => `Momentum report: ${n} ${p}`,
@@ -425,7 +430,8 @@ function headline(f) {
   if (f.detail) return esc(f.detail).replace(esc(f.name), name) + (f.points ? ` (+${f.points})` : '');
   const short = f.prompt.length > 60 ? f.prompt.slice(0, 57).trimEnd() + '…' : f.prompt;
   const task = f.result === 'streak' || f.result === 'milestone' || f.result === 'bonus' ? esc(short) : `"${esc(short)}"`;
-  const options = HEADLINES[f.result] || HEADLINES.done;
+  const kind = f.result === 'bonus' && !f.points ? 'commend' : f.result;
+  const options = HEADLINES[kind] || HEADLINES.done;
   let text = options[tickerHash(f.name + f.t + f.result) % options.length](name, task, f.points);
   if (f.photo) text += ' 📸 Photo on the big screen.';
   return text;
@@ -612,7 +618,7 @@ function chooseOverlay(d) {
     // Drawn once per flash (the key is just its token); the bar and the "Xs left" text
     // then animate by themselves (startFlashBar and the timer below), so nothing jumps.
     flash = { endsAt: Date.now() + d.flash.ends_in * 1000, total: d.flash.total || 15, claimed: d.flash.claimed };
-    return { key: 'flash' + d.flash.token, corner: true, flash: true, html: `<h2>⚡ FLASH QR! +${d.flash.bonus} points ⚡</h2>
+    return { key: 'flash' + d.flash.token, corner: true, flash: true, html: `<h2>⚡ FLASH QR! ${d.flat_points ? 'First to scan gets a shout-out' : '+' + d.flash.bonus + ' points'} ⚡</h2>
       <img id="flashqr" src="/qr/flash/${d.flash.token}.png" alt="">
       <div class="meter"><div id="flashbar"></div></div>
       <p class="biglabel" id="flashinfo"></p>` };

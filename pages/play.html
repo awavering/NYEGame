@@ -136,7 +136,7 @@ async function showJoin() {
     <div class="card">
       <div class="cat">Welcome</div>
       <h1>${esc(cfg.party_name || 'Party Game')}</h1>
-      <p class="hint">Your phone gives you little tasks. Do them for points: your score and your photos show up on the TV.</p>
+      <p class="hint">Your phone gives you little tasks. Do as many as you like: your tasks and photos show up on the TV.</p>
       <form id="joinform">
         <input type="text" id="name" maxlength="20" placeholder="Your name" autocomplete="off" enterkeyhint="go">
         <button class="big" id="join">Let's go</button>
@@ -197,7 +197,8 @@ function drawShell() {
     cardKey = '';
   }
   $('#shell .who').textContent = me.name;
-  $('#shell .pts').textContent = me.points + ' pts';
+  // With flat points every task is 1 point, so the score is simply tasks done.
+  $('#shell .pts').textContent = me.points + (me.flat_points ? (me.points === 1 ? ' task' : ' tasks') : ' pts');
 }
 
 function clearTimers() { timers.forEach(clearInterval); timers = []; stopCam(); }
@@ -215,7 +216,7 @@ function drawModal() {
     html = `<div class="modal"><div class="card"><div class="emoji">${thanks ? '🎉' : '🎆'}</div>
       <h1>${thanks ? 'Thanks for playing!' : 'Happy New Year!'}</h1>
       <p class="hint">You finished with</p><div class="big-num">${me.points}</div>
-      <p class="hint">points, in ${place} place. Look at the big screen!</p></div></div>`;
+      <p class="hint">${me.flat_points ? 'tasks done' : 'points'}, in ${place} place. Look at the big screen!</p></div></div>`;
   } else if (me.icon && !me.icon.found) {
     key = 'icon' + me.icon.id;
     const n = me.icon.group - 1;
@@ -236,7 +237,7 @@ function drawModal() {
       return `<button data-key="${esc(e.key)}" class="${e.key === v.voted ? 'picked' : ''}" ${e.mine ? 'disabled' : ''}
         aria-pressed="${e.key === v.voted}">${inside}<span class="tag">${tag}</span></button>`;
     }).join('');
-    html = `<div class="modal"><div class="card"><div class="cat">Vote · winner gets +${v.bonus}</div>
+    html = `<div class="modal"><div class="card"><div class="cat">Vote · ${me.flat_points ? 'the winner goes on the TV' : 'winner gets +' + v.bonus}</div>
       <h2>Tap the ${esc(v.label)} of the night</h2>
       <p class="small">${v.voted ? 'Vote counted. You can change it until the host closes the vote.' : 'One vote each. Not your own!'}</p>
       <div class="ballot ${v.kind === 'haiku' ? 'haikus' : ''}">${items}</div>
@@ -252,7 +253,7 @@ function drawModal() {
   }
   if (key === modalKey) return;
   modalKey = key; el.innerHTML = html;
-  if (key.startsWith('icon')) $('#found').onclick = async () => { await post('/api/icon/found', { pid }); toast('+2 points!'); refresh(); };
+  if (key.startsWith('icon')) $('#found').onclick = async () => { await post('/api/icon/found', { pid }); toast(me.flat_points ? 'Found your twin! 👯' : '+2 points!'); refresh(); };
   if (key.startsWith('vote')) {
     const v = me.vote;
     el.querySelectorAll('.ballot button').forEach(b => b.onclick = async () => {
@@ -287,7 +288,7 @@ function drawCard() {
   clearTimers();
 
   wrap.innerHTML = `<div class="card">
-    <div class="cat">${esc(c.category)} · ${c.points} pt${c.points > 1 ? 's' : ''}</div>
+    <div class="cat">${esc(c.category)}${me.flat_points ? '' : ` · ${c.points} pt${c.points > 1 ? 's' : ''}`}</div>
     ${c.image ? `<img class="sprite" src="${esc(c.image)}" alt="">` : ''}
     <h2 id="cardtitle" tabindex="-1">${esc(c.prompt)}</h2>
     ${c.hint ? `<p class="hint">${esc(c.hint)}</p>` : ''}
@@ -319,6 +320,7 @@ async function respond(action, answer, extra = {}) {
 function afterAnswer(r, action) {
   if (r.error) { setMsg(r.error); return; }
   if (action === 'decline') toast('Skipped. Here is a new one!');
+  else if (me.flat_points) toast(r.note || 'Done! ✅');   // every task is 1, so no "+1" to show
   else toast(r.note ? r.note + (r.points_earned ? '  +' + r.points_earned : '') : '+' + r.points_earned + ' points!');
   refresh();
 }
@@ -339,7 +341,7 @@ function cardText(c, body) {
   body.innerHTML = `<form id="ansform"><input type="${isNum ? 'number' : 'text'}" ${isNum ? 'inputmode="decimal"' : ''} ${range} id="ans" maxlength="60" placeholder="${esc(c.placeholder || 'Your answer')}" autocomplete="off" enterkeyhint="send">
     ${limited ? '<p class="words" id="words"></p>' : ''}
     ${c.hashtag ? '<p class="words" id="tagpreview"></p>' : ''}
-    ${c.claim_bonus ? `<label class="claim"><input type="checkbox" id="claim"> ${esc(c.claim_bonus)} (+1)</label>` : ''}
+    ${c.claim_bonus ? `<label class="claim"><input type="checkbox" id="claim"> ${esc(c.claim_bonus)}${me.flat_points ? '' : ' (+1)'}</label>` : ''}
     <button class="big" id="send">Submit</button></form>`;
   if (limited) {
     // Count words as they type, and turn red with advice once they go over.

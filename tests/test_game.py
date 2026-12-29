@@ -1897,3 +1897,95 @@ def test_ticker_gets_public_details_only(client, make_player):
     assert all("secret juggling" not in json.dumps(f) for f in feed)  # About-you answers stay private
     assert any(f["photo"] for f in feed) and not all(f["photo"] for f in feed)
     assert by_prompt
+
+
+# ---------------------------------------------------------------- flat points (every task 1 point)
+
+
+def test_party_uses_flat_points():
+    assert game.settings()["flat_points"] is True  # cards.json, as set for the party
+
+
+def test_every_task_is_worth_one(flat, make_player):
+    ann = make_player("Ann")
+    for card_id, kwargs in [
+        ("duplo", {}),
+        ("haiku", {"answer": ["Cold breath on the porch", "a", "b"]}),
+        ("get_drink", {}),
+    ]:
+        ann.give(card_id)
+        r = ann.upload(card_id) if card_id == "duplo" else ann.respond(card_id, **kwargs)
+        assert r.get_json()["points_earned"] == 1, card_id
+    assert ann.points == 3
+
+
+def test_a_great_result_is_a_tv_shout_out_not_points(flat, client, make_player):
+    ann = make_player("Ann")
+    ann.give("times_square")
+    r = ann.respond("times_square", answer="12").get_json()
+    assert r["points_earned"] == 1
+    assert r["note"] == "Bullseye! Only 12° off Times Square. You're on the TV! 📺"
+    moments = client.get("/api/tv").get_json()["moments"]
+    assert [m["text"] for m in moments] == [
+        "🎯 Bullseye! Ann pointed within 12° of Times Square"
+    ]  # instead of the usual line
+
+
+def test_an_ordinary_result_keeps_its_usual_tv_line(flat, client, make_player):
+    ann = make_player("Ann")
+    ann.give("times_square")
+    r = ann.respond("times_square", answer="40").get_json()
+    assert r["points_earned"] == 1 and r["note"] == "You were 40° off Times Square."
+    assert client.get("/api/tv").get_json()["moments"][-1]["text"].endswith("off by 40°")
+
+
+def test_guessing_first_is_a_shout_out(flat, client, make_player):
+    ann = make_player("Ann")
+    ann.give("fav_color")
+    assert ann.respond("fav_color", answer="Teal", claimed=True).get_json()["points_earned"] == 1
+    assert client.get("/api/tv").get_json()["moments"][-1]["text"] == "🔮 Ann guessed it before asking: Teal"
+
+
+def test_wrong_who_said_it_guess_still_counts_as_a_task(flat, make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Juggling")
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    wrong = next(i for i, n in enumerate(card["choices"]) if n != "Bob")
+    assert ann.respond("who_said_it", answer=wrong).get_json()["points_earned"] == 1
+
+
+def test_extras_earn_nothing_but_still_show_on_the_ticker(flat, client, host, make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    photo_by(ann)
+    photo_by(bob)
+    start_vote(client, host, bonus=5)
+    key = next(e["key"] for e in cat.me()["vote"]["entries"] if e["name"] == "Ann")
+    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
+    before = ann.points
+    client.post("/api/host/vote/close", headers=host)
+    assert ann.points == before  # winning the vote: the TV moment is the prize
+    feed = client.get("/api/tv").get_json()["feed"]
+    assert (
+        feed[0]["result"] == "bonus"
+        and feed[0]["points"] == 0
+        and feed[0]["prompt"].startswith("🏆 Won the vote")
+    )
+
+
+def test_poll_answers_are_not_tasks(flat, client, host, make_player):
+    ann = make_player("Ann")
+    client.post("/api/host/poll", json={"question": "Best snack?", "kind": "text"}, headers=host)
+    ann.poll_answer("Chips")
+    assert ann.points == 0
+    with game.lock:
+        assert not any(h["result"] == "bonus" for h in game.state["history"])  # no ticker spam
+
+
+def test_pages_are_told_about_flat_points(flat, client, host, make_player):
+    ann = make_player("Ann")
+    assert ann.me()["flat_points"] is True
+    assert client.get("/api/tv").get_json()["flat_points"] is True
+    assert client.get("/api/host/cards", headers=host).get_json()["flat_points"] is True

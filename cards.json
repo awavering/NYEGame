@@ -1,6 +1,7 @@
 {
   "settings": {
     "party_name": "New Year's Eve 2026",
+    "flat_points": true,
     "mascot": "dog.png",
     "albert_handle": "@albert-wavering",
     "approve_photos": false,
@@ -197,7 +198,7 @@
     { "id": "stop_clock", "category": "Challenge", "type": "stop_clock", "points": 1,
       "target_seconds": 10, "hide_after": 3,
       "prompt": "Stop the clock at exactly 10.00 seconds",
-      "hint": "The clock disappears after 3 seconds, so count in your head. Within 0.1 seconds earns a +2 bonus.",
+      "hint": "The clock disappears after 3 seconds, so count in your head. Get within 0.1 seconds for a shout-out on the TV.",
       "tv_line": "⏱️ {name} stopped the clock at {answer} seconds" },
 
     { "id": "t_midnight", "category": "Trivia", "type": "number", "points": 1, "grade": "minutes_to_midnight",
@@ -214,7 +215,7 @@
     { "id": "avg_age", "category": "Trivia", "type": "number", "points": 1, "once": true,
       "grade": "average_answer", "of": "age", "min_answers": 10,
       "prompt": "Guess the average age of everyone at the party",
-      "hint": "Within 2 years earns a +2 bonus.",
+      "hint": "Get within 2 years for a shout-out on the TV.",
       "placeholder": "Age" }
   ]
 }

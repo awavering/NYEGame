@@ -128,7 +128,8 @@ function draw() {
   const q = $('#search').value.trim().toLowerCase();
   const match = (c) => !q || [c.prompt, c.hint, c.category, c.type, TYPES[c.type], c.id].some(v => String(v || '').toLowerCase().includes(q));
   const shown = data.cards.filter(match);
-  $('#summary').textContent = `${data.cards.length} cards · now: ${data.phase} of the night`;
+  $('#summary').textContent = `${data.cards.length} cards · now: ${data.phase} of the night`
+    + (data.flat_points ? ' · flat points on: every task counts 1 (the points below are ignored)' : '');
 
   // Group by category, in the order categories first appear in cards.json.
   const groups = new Map();
