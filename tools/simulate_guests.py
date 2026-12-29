@@ -71,10 +71,10 @@ def upload(base, pid, card, label):
 def play_card(base, pid, name, card, decline_rate, can_skip=True):
     cid, ctype = card["id"], card["type"]
     # The server makes you wait between skips, so bots only skip when allowed.
-    # (Bots can't scan QR codes or wait 15 minutes, so those they always skip.)
-    if can_skip and (ctype in ("secret_qr", "timer") or random.random() < decline_rate):
+    # (Bots can't wait out a timer, so those they always skip.)
+    if can_skip and (ctype == "timer" or random.random() < decline_rate):
         return call(base, "/api/card/respond", {"pid": pid, "card_id": cid, "action": "decline"})
-    if ctype in ("secret_qr", "timer"):  # stuck until the skip wait is over
+    if ctype == "timer":  # stuck until the skip wait is over
         return {}
         return call(base, "/api/card/respond", {"pid": pid, "card_id": cid, "action": "decline"})
     if ctype in ("photo", "draw", "light"):

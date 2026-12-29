@@ -25,7 +25,6 @@ CARD_TYPES = {
     "number",
     "photo",
     "draw",
-    "secret_qr",
     "timer",
     "gforce",
     "light",
@@ -42,7 +41,6 @@ POLL_KINDS = {"choice", "number", "text"}
 GRADES = {"minutes_to_midnight", "average_answer"}
 KNOWN_PLACEHOLDERS = {"thing", "albert_handle"}
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
-CODE_RE = re.compile(r"^[A-Za-z0-9_-]+$")  # codes live in a URL path: /s/<code>
 LONG_PROMPT = 140  # characters; longer prompts get cramped on a phone
 
 
@@ -109,10 +107,6 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
                 elif not _is_number(w) or w < 0:
                     errors.append(f'{where}: weight for "{phase}" must be a number, 0 or more.')
 
-    if ctype == "secret_qr":
-        code = card.get("code")
-        if not isinstance(code, str) or not CODE_RE.match(code):
-            errors.append(f'{where}: secret_qr needs a "code" using only letters, digits, - and _.')
     if "range" in card:
         # "range": [lowest, highest] a number card accepts, e.g. [1, 120] for an age.
         rng = card["range"]
@@ -247,7 +241,7 @@ def validate(data, assets_dir=None):
         errors.append('"cards" must be a non-empty list.')
         cards = []
 
-    seen_ids, seen_codes = {}, {}
+    seen_ids = {}
     for i, card in enumerate(cards):
         cid = _check_card(i, card, draw_things, settings, assets_dir, errors, warnings)
         if cid is None:
@@ -255,13 +249,6 @@ def validate(data, assets_dir=None):
         if cid in seen_ids:
             errors.append(f'card #{i + 1}: id "{cid}" is already used by card #{seen_ids[cid]}.')
         seen_ids.setdefault(cid, i + 1)
-        code = card.get("code")
-        if card.get("type") == "secret_qr" and isinstance(code, str):
-            if code.lower() in seen_codes:
-                errors.append(
-                    f'card #{i + 1}: secret code "{code}" duplicates card #{seen_codes[code.lower()]}.'
-                )
-            seen_codes.setdefault(code.lower(), i + 1)
 
     # A who_said_it card quotes answers to the cards in its "from" list, so
     # those must exist and be text cards (photos and numbers make bad quotes).

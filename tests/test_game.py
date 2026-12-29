@@ -14,9 +14,7 @@ from PIL import Image
 # ---------------------------------------------------------------- pages / joining
 
 
-@pytest.mark.parametrize(
-    "path", ["/", "/play", "/tv", "/s/plum42", "/f/abc", "/qr/join.png", "/qr/secret/plum42.png"]
-)
+@pytest.mark.parametrize("path", ["/", "/play", "/tv", "/f/abc", "/qr/join.png"])
 def test_public_pages_load(client, path):
     assert client.get(path).status_code == 200
 
@@ -24,7 +22,6 @@ def test_public_pages_load(client, path):
 def test_host_pages_need_the_key(client):
     for path in (
         "/host",
-        "/host/print",
         "/prompts",
         "/archive",
         "/api/host/data",
@@ -179,7 +176,7 @@ def test_no_mascot_when_not_configured(client, monkeypatch):
     assert client.get("/api/config").get_json()["mascot"] is None
 
 
-# ---------------------------------------------------------------- timer and secret QR
+# ---------------------------------------------------------------- timer
 
 
 def test_timer_card(client, make_player):
@@ -195,20 +192,13 @@ def test_timer_card(client, make_player):
     assert ann.respond("no_phone").get_json()["points_earned"] == game.card_by_id("no_phone")["points"]
 
 
-def test_secret_qr(client, make_player):
-    ann = make_player()
-    ann.give("qr_fridge")
-    assert client.post("/api/secret", json={"pid": ann.pid, "code": "wrong"}).status_code == 400
-    other = client.post("/api/secret", json={"pid": ann.pid, "code": "kiwi17"}).get_json()
-    assert other["note"].startswith("Nice find")  # a real code, but not their task
-    assert ann.points == 0
-    found = client.post("/api/secret", json={"pid": ann.pid, "code": "PLUM42"}).get_json()
-    assert found["points_earned"] == 4  # codes are not case sensitive
-
-
-def test_secret_qr_before_joining_asks_to_join(client):
-    resp = client.post("/api/secret", json={"pid": "nobody", "code": "plum42"})
-    assert resp.status_code == 404 and resp.get_json()["need_join"]
+def test_secret_qr_hunt_is_gone(client, host):
+    # The scavenger-hunt QR cards were removed; only the join and flash QRs remain.
+    assert client.get("/s/plum42").status_code == 404
+    assert client.get("/qr/secret/plum42.png").status_code == 404
+    assert client.post("/api/secret", json={"code": "plum42"}).status_code == 404
+    assert client.get("/host/print", headers=host).status_code == 404
+    assert not any(c["type"] == "secret_qr" for c in game.load_cards()["cards"])
 
 
 # ---------------------------------------------------------------- polls
@@ -342,7 +332,6 @@ def test_expired_flash_qr_is_refused(client, make_player, host):
 def test_qr_caching(client):
     assert client.get("/qr/join.png").headers["Cache-Control"] == "no-store"
     assert "max-age" in client.get("/qr/flash/abc.png").headers["Cache-Control"]
-    assert "max-age" in client.get("/qr/secret/plum42.png").headers["Cache-Control"]
 
 
 # ---------------------------------------------------------------- TV, finale, host data
@@ -370,12 +359,11 @@ def test_finale_hides_cards_and_can_be_turned_off(client, make_player, host):
     assert ann.me()["card"] is not None
 
 
-def test_host_data_lists_secrets_and_answers(client, make_player, host):
+def test_host_data_lists_answers(client, make_player, host):
     ann = make_player()
     ann.give("intro")
     ann.respond("intro", answer="Maria")
     data = client.get("/api/host/data", headers=host).get_json()
-    assert len(data["secrets"]) == 4
     assert data["answers"][0]["answer"] == "Maria"
     assert data["phase"] == "early"
 
@@ -969,8 +957,6 @@ def test_prompts_page_lists_every_card_with_tonights_stats(client, make_player, 
     assert (drink["done"], drink["skipped"]) == (1, 1)
     assert drink["dealt"] == game.state["assigned"].get("get_drink", 0)  # real deals (give() skips the count)
     assert drink["weights"]["early"] == 2 and drink["starter"]
-    qr = next(c for c in data["cards"] if c["type"] == "secret_qr")
-    assert qr["code"] and qr["location"]  # host only, so the secret codes are included
     assert data["phase"] == "early" and data["draw_things"]
 
 

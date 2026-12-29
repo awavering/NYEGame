@@ -140,20 +140,11 @@ def test_checker_catches_mistakes(mutate, expected):
     assert any(expected in e for e in edited(mutate))
 
 
-def test_checker_catches_secret_code_problems():
-    def no_code(d):
-        next(c for c in d["cards"] if c["type"] == "secret_qr").pop("code")
+def test_checker_refuses_the_removed_secret_qr_type():
+    def secret(d):
+        d["cards"][0].update(type="secret_qr", code="plum42")
 
-    def duplicate(d):
-        secrets = [c for c in d["cards"] if c["type"] == "secret_qr"]
-        secrets[1]["code"] = secrets[0]["code"].upper()
-
-    def bad_chars(d):
-        next(c for c in d["cards"] if c["type"] == "secret_qr")["code"] = "has space/slash"
-
-    assert any("needs a" in e for e in edited(no_code))
-    assert any("duplicates" in e for e in edited(duplicate))
-    assert any("needs a" in e for e in edited(bad_chars))
+    assert any("secret_qr" in e for e in edited(secret))
 
 
 def test_thing_placeholder_needs_a_draw_card_and_draw_things():
