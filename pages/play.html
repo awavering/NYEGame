@@ -302,7 +302,7 @@ function drawCard() {
   drawSkip();
   const body = $('#body');
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
-     secret_qr: cardSecret, timer: cardTimer, gforce: cardGforce, light: cardLight,
+     timer: cardTimer, gforce: cardGforce, light: cardLight,
      who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass,
      tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock }[c.type] || cardConfirm)(c, body);
   // Move focus to the new card's title, so a screen reader reads the new task
@@ -776,19 +776,6 @@ function cardDraw(c, body) {
   cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
   $('#clr').onclick = blank;
   $('#up').onclick = () => cv.toBlob(b => uploadBlob(b), 'image/jpeg', 0.9);
-}
-
-/* secret QR: the real scan happens in the phone's camera app (opens /s/<code>).
-   This page just waits, and also lets people type the code under the QR. */
-function cardSecret(c, body) {
-  body.innerHTML = `<p class="hint">Scan it with your phone's regular camera app. This screen will update when you've found it.</p>
-    <form id="codeform"><input type="text" id="code" placeholder="Can't scan? Type the code under the QR" autocomplete="off" autocapitalize="off" enterkeyhint="go">
-    <button class="alt" id="go">Use code</button></form>`;
-  onSubmit('#codeform', async () => {
-    const r = await post('/api/secret', { pid, code: $('#code').value });
-    if (r.error) return setMsg(r.error);
-    afterAnswer(r, 'done');
-  });
 }
 
 /* timer: server remembers when you pressed Start, so reloads are safe */

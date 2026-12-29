@@ -89,7 +89,7 @@ If the detected size looks wrong, pass `--block N`.
 2. `pages/play.html`: write a handler (see `cardConfirm`, `cardText`, ...) and add it to the map in `drawCard()`.
 3. `app.py`: if it is answered with a plain button or text, `api_respond()` may already work. If it needs special scoring or a different submission, handle it there (photos go through `api_photo()`).
 4. Use it in `cards.json`, run `make cards`.
-5. Add a test to `tests/test_game.py`. Copy a similar one (`test_timer_card`, `test_secret_qr`).
+5. Add a test to `tests/test_game.py`. Copy a similar one (`test_timer_card`, `test_stop_the_clock`).
 
 ### Add a host moment (like a poll or the flash QR)
 Add state in `fresh_state()`, a `/api/host/...` endpoint, a button in
@@ -119,7 +119,6 @@ sensors can't be simulated.
 - [ ] `make cards` and `make check` pass.
 - [ ] Rehearse on real phones, on the real WiFi, with the real TV.
 - [ ] G-force and "brightest light" need `https://`. Test them through your tunnel or host.
-- [ ] Print the secret QR tags (host page) and stick them up. Scan each once.
 - [ ] `make reset` (or the host page's "Start a new game") so rehearsal photos and scores are off the board. The rehearsal is saved in `archive/`; delete that folder if you don't want it.
 
 ## Testing notes

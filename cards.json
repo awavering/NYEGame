@@ -155,26 +155,6 @@
     { "id": "cheers", "category": "Drinks", "type": "photo", "camera": "environment", "points": 3,
       "prompt": "Find someone with a different drink than yours, cheers them, and get a photo of the clink" },
 
-    { "id": "qr_fridge", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "plum42",
-      "location": "the fridge",
-      "prompt": "Find the secret QR code on the fridge and scan it",
-      "tv_line": "🔍 {name} found a secret QR code!" },
-
-    { "id": "qr_ceiling", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "kiwi17",
-      "location": "the ceiling",
-      "prompt": "Find the secret QR code on the ceiling and scan it",
-      "tv_line": "🔍 {name} found a secret QR code!" },
-
-    { "id": "qr_coffee_table", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "mango88",
-      "location": "under the coffee table",
-      "prompt": "Find the secret QR code under the coffee table and scan it",
-      "tv_line": "🔍 {name} found a secret QR code!" },
-
-    { "id": "qr_bathroom", "category": "Scavenger", "type": "secret_qr", "points": 4, "code": "fig53",
-      "location": "the bathroom",
-      "prompt": "Find the secret QR code in the bathroom and scan it",
-      "tv_line": "🔍 {name} found a secret QR code!" },
-
     { "id": "lego", "category": "Build", "type": "photo", "camera": "environment", "points": 5,
       "prompt": "Build a lego model and upload a photo of it" },
 

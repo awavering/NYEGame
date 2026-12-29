@@ -747,8 +747,6 @@ def public_card(p):
         out["quote"] = extra.get("quote", "")
         out["asked"] = extra.get("asked", "")
         out["choices"] = extra.get("choices", [])
-    if card["type"] == "secret_qr":
-        out["location"] = card.get("location", "")
     if card.get("image"):
         out["image"] = "/assets/" + card["image"]
     return out
@@ -902,12 +900,6 @@ def host_page():
     return send_from_directory(PAGES, "host.html")
 
 
-@app.get("/host/print")
-def host_print():
-    check_host()
-    return send_from_directory(PAGES, "print.html")
-
-
 @app.get("/prompts")
 def prompts_page():
     # Host only: it lists every card, including the secret QR codes.
@@ -928,11 +920,6 @@ def archive_photo(name, file):
     if not ARCHIVE_NAME.fullmatch(name):
         abort(404)
     return send_from_directory(os.path.join(ARCHIVE, name, "uploads"), file)
-
-
-@app.get("/s/<code>")
-def secret_page(code):
-    return send_from_directory(PAGES, "claim.html")
 
 
 @app.get("/f/<token>")
@@ -1017,11 +1004,6 @@ def qr_response(url, cacheable=False):
 @app.get("/qr/join.png")
 def qr_join():
     return qr_response(base_url() + "/play")
-
-
-@app.get("/qr/secret/<code>.png")
-def qr_secret(code):
-    return qr_response(f"{base_url()}/s/{code}", cacheable=True)
 
 
 @app.get("/qr/flash/<token>.png")
@@ -1136,8 +1118,8 @@ def api_respond():
 
         t = card["type"]
         bonus, note = 0, None
-        if t in ("photo", "draw", "light", "secret_qr"):
-            return jsonify({"error": "Use the upload or scan for this one."}), 400
+        if t in ("photo", "draw", "light"):
+            return jsonify({"error": "Use the upload for this one."}), 400
 
         if t == "timer":
             if not cur.get("started_at"):
@@ -1393,27 +1375,6 @@ COMPASS_BULLSEYE = 15  # degrees: this close to the target earns a +2 bonus (ind
 HAIKU_LINE_CHARS = 50  # per line; a 7-syllable line is rarely over 40 characters
 
 
-@app.post("/api/secret")
-def api_secret():
-    data = request.get_json(silent=True) or {}
-    pid, code = data.get("pid"), (data.get("code") or "").strip().lower()
-    with lock:
-        p = state["players"].get(pid)
-        if not p:
-            return jsonify({"error": "Join the game first, then scan again.", "need_join": True}), 404
-        cur = p.get("current")
-        card = card_by_id(cur["card_id"]) if cur else None
-        if card and card["type"] == "secret_qr" and card["code"].lower() == code:
-            res = finish(pid, card, "done", note="Found it!")
-            return jsonify(res)
-        for c in load_cards()["cards"]:
-            if c["type"] == "secret_qr" and c["code"].lower() == code:
-                if p["seen"].get(c["id"]) == "done":
-                    return jsonify({"ok": True, "note": "You already found this one."})
-                return jsonify({"ok": True, "note": "Nice find! That's not your current task, though."})
-        return jsonify({"error": "Hmm, that code isn't right."}), 400
-
-
 @app.post("/api/flash/claim")
 def api_flash_claim():
     data = request.get_json(silent=True) or {}
@@ -1523,7 +1484,7 @@ ACTIVE_SECONDS = 60  # a phone that checked in within this long counts as active
 STUCK_MINUTES = 20  # holding the same card this long suggests it's confusing or a bad fit
 PULSE_BUCKETS = 6  # the trend covers this many 10-minute slots (the last hour)
 # Refusals that aren't a sign of a confusing card, so they aren't counted.
-NOT_CONFUSION = ("That card has changed", "Give this one a try", "Use the upload or scan")
+NOT_CONFUSION = ("That card has changed", "Give this one a try", "Use the upload")
 
 
 def count_problem(kind, key, reason=None):
@@ -1998,11 +1959,6 @@ def host_data():
                 "finale": bool(state["finale"]),
                 "finale_kind": finale_kind(),
                 "presets": load_cards().get("poll_presets", []),
-                "secrets": [
-                    {"location": c.get("location", ""), "code": c["code"], "prompt": c["prompt"]}
-                    for c in load_cards()["cards"]
-                    if c["type"] == "secret_qr"
-                ],
                 "phase": current_phase(),
                 "minutes_to_midnight": round(hours_to_midnight() * 60),
             }

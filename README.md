@@ -33,7 +33,6 @@ picture from `pages/assets/` above the prompt.
 | `text` / `number` | a text or number box |
 | `photo` | camera (`"camera": "user"` for selfie, `"library"` for camera roll) |
 | `draw` | a finger-drawing pad; `{thing}` in the prompt is replaced with a random item from `draw_things` |
-| `secret_qr` | tells them to find and scan a hidden QR (set a `code`) |
 | `timer` | Start button, countdown, Done unlocks after `minutes` |
 | `gforce` | 10-second accelerometer test |
 | `light` | live camera with a brightness meter, then snap a photo |
@@ -45,7 +44,7 @@ picture from `pages/assets/` above the prompt.
 | `who_said_it` | another guest's answer and a button per name; guess who wrote it (set `from`) |
 
 After editing, run `python tools/check_cards.py` to catch mistakes (duplicate ids, a missing
-secret code, a typo in a card type). The server runs the same check on every save and, if
+setting, a typo in a card type). The server runs the same check on every save and, if
 there is a mistake, keeps using your last good version and prints what is wrong in the terminal.
 
 **Time of night:** add `"weights": {"early": 1, "mid": 1, "late": 1}` to a card to make it
@@ -151,10 +150,9 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
   the save file was damaged and the game came back from `state.backup.json`. The game keeps
   running either way; fix the disk before restarting the server.
 - **All prompts** (link at the top, or `/prompts?key=...`): every card with its points, settings,
-  secret codes, time-of-night weights, and how often it has been dealt, done and skipped tonight.
+  time-of-night weights, and how often it has been dealt, done and skipped tonight.
 - **Past games** (link at the top, or `/archive?key=...`): every earlier game with its final
   scores, photos, polls and full log (see Past games).
-- **Print the secret QR codes**: prints the QR tags for the scavenger-hunt cards.
 - **Start a new game**: clears players, scores, and photos for a fresh start. Use it after
   rehearsal! Nothing is thrown away: the old game is saved first (see Past games).
 
@@ -164,7 +162,7 @@ Completing a card earns its `points`. Skipping earns 0. Poll answers earn 1, ico
 flash QR 3 (adjustable), midnight guess within 10 minutes +2.
 
 Points should match effort. Text answers and "Done" buttons can't be checked, so they're
-worth 1. Photos, drawings and scavenger hunts are worth 3 to 5. Skipping is free once,
+worth 1. Photos, drawings and sensor challenges are worth 2 to 5. Skipping is free once,
 but a second skip in a row waits `skip_wait_seconds` (default 20). Doing a card ends the
 wait. Without this, the best strategy is to skip everything hard and tap through the easy cards.
 
