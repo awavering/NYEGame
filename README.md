@@ -166,8 +166,16 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 Completing a card earns its `points`. Skipping earns 0. Poll answers earn 1, icon match 2,
 flash QR 3 (adjustable), midnight guess within 10 minutes +2.
 
-Points should match effort. Text answers and "Done" buttons can't be checked, so they're
-worth 1. Photos, drawings and sensor challenges are worth 2 to 5. Skipping is free once,
+**Flat points (on for the party):** `"flat_points": true` in the settings makes every task
+worth 1 point, so the score is simply how many tasks someone has done, and phones say "tasks"
+instead of "points". Each card's own `points` and every bonus are ignored. A great result
+(a compass bullseye, a perfect stop-the-clock, guessing before asking, a smooth champagne
+carry, a close guess at the average age or minutes to midnight) gets a shout-out on the TV
+instead, and the vote winner, flash QR and icon twin get a ticker shout-out but no points.
+Poll answers aren't tasks, so they earn nothing. Set it to `false` to go back to the points below.
+
+Without flat points, points should match effort. Text answers and "Done" buttons can't be
+checked, so they're worth 1. Photos, drawings and sensor challenges are worth 2 to 5. Skipping is free once,
 but a second skip in a row waits `skip_wait_seconds` (default 20). Doing a card ends the
 wait. Without this, the best strategy is to skip everything hard and tap through the easy cards.
 

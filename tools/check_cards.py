@@ -296,6 +296,8 @@ def validate(data, assets_dir=None):
         errors.append(
             'settings: "auto_vote_open_minutes" is longer than "auto_vote_minutes", so the vote would run past midnight.'
         )
+    if "flat_points" in settings and not isinstance(settings["flat_points"], bool):
+        errors.append('settings: "flat_points" must be true or false.')
     if cards and not any(isinstance(c, dict) and c.get("starter") for c in cards):
         warnings.append('no card has "starter": true, so a new guest could get any card first.')
 

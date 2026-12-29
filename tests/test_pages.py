@@ -199,6 +199,7 @@ def test_ticker_headlines(tmp_path):
             "detail": "🎯 2027 resolution, spotted by Fay: #LearnGuitar",
         },
         {"t": 7, "name": "Gus", "result": "done", "prompt": "Take a selfie", "points": 3, "photo": True},
+        {"t": 8, "name": "Hal", "result": "bonus", "prompt": "🏆 Won the vote for best photo", "points": 0},
     ]
     js = tmp_path / "ticker.js"
     js.write_text(
@@ -229,6 +230,9 @@ def test_ticker_headlines(tmp_path):
     assert "completed task #100" in heads[4]
     assert heads[5] == "🎯 2027 resolution, spotted by <b>Fay</b>: #LearnGuitar (+1)"
     assert heads[6].endswith("📸 Photo on the big screen.")
+    assert ("commends" in heads[7] or "recognized" in heads[7]) and "0-point" not in heads[
+        7
+    ]  # flat points: a shout-out
     assert out["quiet"] == 8  # 2 real headlines + 6 fillers
-    assert out["busy"] == 14  # plenty of news: no fillers
+    assert out["busy"] == 16  # plenty of news: no fillers
     assert out["empty"] == 8 and out["fillers"] >= 8  # a fresh party still has a ticker
