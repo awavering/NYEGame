@@ -123,3 +123,26 @@ def test_compass_maths(tmp_path):
         "boston": 234.8,
         "off": [20, 20, 180, 0, 179],
     }
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_tilt_and_face_down_maths(tmp_path):
+    """The phone's tilt maths, run in node: how far from flat, and when it counts as face down."""
+    play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
+    js = tmp_path / "tilt.js"
+    js.write_text(
+        js_function(play, "tiltOf")
+        + js_function(play, "isFaceDown")
+        + "const r = (n) => Math.round(n);\n"
+        + "console.log(JSON.stringify({\n"
+        + "  tilt: [r(tiltOf(0, 0)), r(tiltOf(20, 0)), r(tiltOf(0, -20)), r(tiltOf(20, 20)), r(tiltOf(90, 0))],\n"
+        + "  down: [isFaceDown(178, 2), isFaceDown(-175, -5), isFaceDown(0, 0), isFaceDown(160, 60), isFaceDown(90, 0)],\n"
+        + "}));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "tilt": [0, 20, 20, 28, 90],
+        "down": [True, True, False, False, False],
+    }

@@ -87,6 +87,12 @@ def edited(mutate):
         (lambda d: d["cards"][0].update(tv_line="{name} did {thing}"), "can only use {name} and {answer}"),
         (lambda d: d["cards"][0].update(tv_line=""), '"tv_line" must be a sentence'),
         (lambda d: d["cards"][0].update(type="compass"), 'compass needs "target"'),
+        (lambda d: d["cards"][0].update(type="tilt_carry", seconds=20), 'tilt_carry needs "max_tilt"'),
+        (lambda d: d["cards"][0].update(type="face_down", seconds=5), 'face_down needs "seconds"'),
+        (
+            lambda d: d["cards"][0].update(type="stop_clock", target_seconds=10, hide_after=12),
+            "the clock never hides",
+        ),
         (
             lambda d: d["cards"][0].update(type="compass", target={"name": "X", "lat": 95, "lng": 0}),
             'compass needs "target"',

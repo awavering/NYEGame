@@ -54,6 +54,11 @@
   video#cam { display:block; width:100%; border-radius:12px; background:#000; }
   .sprite { display:block; align-self:center; image-rendering:pixelated; }
   .big-num { font-size:56px; font-weight:900; text-align:center; line-height:1.1; }
+  /* Champagne carry: an SVG flute whose bubbly tilts and sloshes with the phone */
+  .glass { display:block; width:130px; height:260px; margin:0 auto; }
+  .glass .outline { fill:rgba(255,255,255,.05); stroke:rgba(255,255,255,.75); stroke-width:2; transition:stroke .15s; }
+  .glass .stem { stroke:rgba(255,255,255,.75); stroke-width:3; stroke-linecap:round; fill:none; transition:stroke .15s; }
+  .glass.danger .outline, .glass.danger .stem { stroke:var(--bad); }
   .modal { position:fixed; inset:0; background:rgba(10,8,25,.92); display:flex; align-items:center; justify-content:center; padding:var(--s4); z-index:40; }
   .modal .card { width:100%; max-width:480px; text-align:center; max-height:92vh; overflow-y:auto; }
   /* "Best of the night" vote: photos in a grid, haikus in a list */
@@ -298,7 +303,8 @@ function drawCard() {
   const body = $('#body');
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
      secret_qr: cardSecret, timer: cardTimer, gforce: cardGforce, light: cardLight,
-     who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass }[c.type] || cardConfirm)(c, body);
+     who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass,
+     tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock }[c.type] || cardConfirm)(c, body);
   // Move focus to the new card's title, so a screen reader reads the new task
   // instead of staying on the button that was just pressed (which is gone).
   $('#cardtitle').focus({ preventScroll: true });
@@ -372,6 +378,189 @@ function wordProblem(text, c) {
   if (high && n > high) return high === 1 ? `That's ${n} words. Keep it to one word, no spaces.` : `That's ${n} words. Trim it to ${high}.`;
   if (low && n < low) return `That's ${n} ${words}. It needs at least ${low}.`;
   return '';
+}
+
+/* The motion sensors on iPhones need permission, asked after a tap.
+   Returns true if the game can go ahead. */
+async function askOrientation() {
+  if (typeof DeviceOrientationEvent === 'undefined') { setMsg("This phone can't sense tilt. You can skip this one."); return false; }
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+    const p = await DeviceOrientationEvent.requestPermission().catch(() => 'denied');
+    if (p !== 'granted') { setMsg('Motion access was not allowed. You can skip this one.'); return false; }
+  }
+  return true;
+}
+
+// How far the phone is tipped from lying flat, in degrees (0 = flat).
+// beta is the front/back tilt and gamma the left/right tilt the phone reports.
+function tiltOf(beta, gamma) {
+  const rad = Math.PI / 180;
+  const c = Math.cos(beta * rad) * Math.cos(gamma * rad);
+  return Math.acos(Math.max(-1, Math.min(1, c))) / rad;
+}
+// Lying screen-down: flipped over front-to-back (beta near ±180) and not on its side.
+function isFaceDown(beta, gamma) {
+  return Math.abs(beta) > 150 && Math.abs(gamma) < 30;
+}
+
+// A short beep (used when the phone is face down and can't be seen).
+// Phones only allow sound after a tap, so the audio is set up on Start.
+let audioCtx = null;
+function beep() {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.frequency.value = 880; g.gain.value = 0.2;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + 0.25);
+}
+
+/* champagne carry: hold the phone flat like a tray and walk for N seconds.
+   The bubbly on screen tilts with the phone; past max_tilt it spills and
+   they can try again. Only the biggest tilt of a clean walk is sent. */
+function cardTiltCarry(c, body) {
+  body.innerHTML = `<svg class="glass" id="glass" viewBox="0 0 120 260" role="img" aria-label="A glass of champagne">
+      <defs>
+        <!-- the bowl of the flute: the bubbly is clipped to this shape -->
+        <clipPath id="bowl"><path d="M38 12 L82 12 C85 62 84 112 76 142 C72 157 66 165 60 166 C54 165 48 157 44 142 C36 112 35 62 38 12 Z"/></clipPath>
+        <!-- pale, see-through champagne: lighter at the top -->
+        <linearGradient id="bubbly" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fffbea" stop-opacity=".88"/>
+          <stop offset="1" stop-color="#f6e29e" stop-opacity=".78"/>
+        </linearGradient>
+      </defs>
+      <g clip-path="url(#bowl)">
+        <!-- this group tilts with the phone (see cardTiltCarry) -->
+        <g id="liq">
+          <rect x="-60" y="58" width="240" height="220" fill="url(#bubbly)"/>
+          <rect x="-60" y="56" width="240" height="4" fill="#fffdf2" opacity=".85"/>
+          <circle cx="62" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.0s" begin="-2.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.0s" begin="-2.3s" repeatCount="indefinite"/></circle><circle cx="62" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.0s" begin="-0.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.0s" begin="-0.6s" repeatCount="indefinite"/></circle><circle cx="64" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.6s" begin="-2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.6s" begin="-2.4s" repeatCount="indefinite"/></circle><circle cx="51" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.1s" begin="-0.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.1s" begin="-0.3s" repeatCount="indefinite"/></circle><circle cx="70" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="1.7s" begin="-2.9s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="1.7s" begin="-2.9s" repeatCount="indefinite"/></circle><circle cx="62" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.8s" begin="-2.0s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.8s" begin="-2.0s" repeatCount="indefinite"/></circle><circle cx="67" cy="150" r="0.8" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.9s" begin="-0.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.9s" begin="-0.2s" repeatCount="indefinite"/></circle><circle cx="49" cy="150" r="0.8" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.0s" begin="-1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.0s" begin="-1.8s" repeatCount="indefinite"/></circle><circle cx="72" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.1s" begin="-1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.1s" begin="-1.8s" repeatCount="indefinite"/></circle><circle cx="54" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.0s" begin="-0.9s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.0s" begin="-0.9s" repeatCount="indefinite"/></circle><circle cx="48" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="1.7s" begin="-2.0s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="1.7s" begin="-2.0s" repeatCount="indefinite"/></circle><circle cx="61" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.2s" begin="-2.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.2s" begin="-2.5s" repeatCount="indefinite"/></circle><circle cx="70" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.1s" begin="-0.7s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.1s" begin="-0.7s" repeatCount="indefinite"/></circle><circle cx="57" cy="150" r="0.8" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="1.7s" begin="-2.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="1.7s" begin="-2.3s" repeatCount="indefinite"/></circle>
+        </g>
+      </g>
+      <path class="outline" d="M38 12 L82 12 C85 62 84 112 76 142 C72 157 66 165 60 166 C54 165 48 157 44 142 C36 112 35 62 38 12 Z"/>
+      <path d="M44 24 C42 62 42 100 47 132" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none" opacity=".35"/>
+      <path class="stem" d="M60 166 L60 238"/>
+      <ellipse class="outline" cx="60" cy="242" rx="28" ry="6"/>
+    </svg>
+    <div class="big-num" id="ctime">${c.seconds}s</div>
+    <button class="big" id="go">Pick up the glass</button>`;
+  let running = false, beta = 0, gamma = 0, maxTilt = 0, endsAt = 0;
+  const onOrient = (e) => {
+    if (e.beta == null) return;
+    beta = e.beta; gamma = e.gamma;
+    // Slosh: the surface stays level while the glass tips (so it leans against
+    // the tilt) and slides toward the low side. 60,110 is the middle of the bowl.
+    const slide = Math.max(-24, Math.min(24, beta * 0.5));
+    $('#liq').setAttribute('transform', `translate(0 ${slide.toFixed(1)}) rotate(${(-gamma).toFixed(1)} 60 110)`);
+    if (!running) return;
+    const tilt = tiltOf(beta, gamma);
+    maxTilt = Math.max(maxTilt, tilt);
+    $('#glass').classList.toggle('danger', tilt > c.max_tilt * 0.7);
+    if (tilt > c.max_tilt) finish(false);
+  };
+  const finish = async (ok) => {
+    running = false;
+    window.removeEventListener('deviceorientation', onOrient);
+    if (!ok) {
+      $('#ctime').textContent = '💦 Spilled!';
+      $('#go').textContent = 'Pour another and try again';
+      $('#go').disabled = false;
+      return;
+    }
+    $('#ctime').textContent = '🥂 Made it!';
+    const r = await respond('done', maxTilt.toFixed(0));
+    if (r.error) { $('#go').disabled = false; $('#go').textContent = 'Try again'; }
+  };
+  $('#go').onclick = async () => {
+    if (!(await askOrientation())) return;
+    window.addEventListener('deviceorientation', onOrient);
+    maxTilt = 0; running = true; endsAt = Date.now() + c.seconds * 1000;
+    $('#go').disabled = true; $('#go').textContent = 'Walk! Keep it level…';
+    const iv = setInterval(() => {
+      if (!running) return clearInterval(iv);
+      const left = Math.ceil((endsAt - Date.now()) / 1000);
+      $('#ctime').textContent = left + 's';
+      if (left <= 0) { clearInterval(iv); finish(true); }
+    }, 200);
+    timers.push(iv);
+  };
+}
+
+/* phone-free minute: the timer only runs while the phone lies face down.
+   Picking it up early starts the minute over. It beeps when the time is up.
+   The screen is kept awake (if the phone allows it), because a locked phone
+   stops the page and the timer with it. */
+function cardFaceDown(c, body) {
+  body.innerHTML = `<div class="big-num" id="fstat">${c.seconds}s</div>
+    <p class="small" id="fhint">Tap Start, then put your phone face down on a table.</p>
+    <button class="big" id="go">Start</button>`;
+  let downSince = null, done = false, wake = null, gotData = false;
+  const onOrient = (e) => {
+    if (e.beta == null || done) return;
+    gotData = true;
+    if (isFaceDown(e.beta, e.gamma)) {
+      if (downSince == null) { downSince = Date.now(); $('#fhint').textContent = 'Counting… no peeking!'; }
+    } else if (downSince != null) {
+      downSince = null;
+      $('#fstat').textContent = c.seconds + 's';
+      $('#fhint').textContent = 'You picked it up! Put it face down again to start over.';
+    }
+  };
+  const finish = async () => {
+    done = true;
+    window.removeEventListener('deviceorientation', onOrient);
+    if (wake) wake.release().catch(() => {});
+    beep();
+    $('#fstat').textContent = '📵 Done!';
+    $('#fhint').textContent = 'You can pick your phone up now.';
+    const r = await respond('done', String(c.seconds));
+    if (r.error) { done = false; $('#go').disabled = false; }
+  };
+  $('#go').onclick = async () => {
+    if (!(await askOrientation())) return;
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
+    window.addEventListener('deviceorientation', onOrient);
+    $('#go').disabled = true;
+    $('#fhint').textContent = 'Now put it face down. The minute starts when it\'s down.';
+    setTimeout(() => { if (!gotData) setMsg('No sensor data. This needs the https:// link.'); }, 3000);
+    const iv = setInterval(() => {
+      if (done) return clearInterval(iv);
+      if (downSince != null) {
+        const left = Math.max(0, c.seconds - Math.floor((Date.now() - downSince) / 1000));
+        $('#fstat').textContent = left + 's';
+        if (left <= 0) { clearInterval(iv); finish(); }
+      }
+    }, 250);
+    timers.push(iv);
+  };
+}
+
+/* stop the clock: start it, then stop it at exactly target_seconds. The
+   numbers disappear after hide_after seconds, so it's counting in your head. */
+function cardStopClock(c, body) {
+  body.innerHTML = `<div class="big-num" id="clock">0.00</div>
+    <button class="big" id="go">Start</button>`;
+  let started = null, frame = null;
+  const tick = () => {
+    if (!$('#clock')) return;   // the card changed: stop the clock
+    const s = (performance.now() - started) / 1000;
+    $('#clock').textContent = s < c.hide_after ? s.toFixed(2) : '?.??';
+    frame = requestAnimationFrame(tick);
+  };
+  $('#go').onclick = async () => {
+    if (started == null) {
+      started = performance.now();
+      $('#go').textContent = 'Stop!';
+      tick();
+      return;
+    }
+    const s = (performance.now() - started) / 1000;
+    cancelAnimationFrame(frame);
+    $('#clock').textContent = s.toFixed(2);
+    $('#go').disabled = true;
+    const r = await respond('done', s.toFixed(2));
+    if (r.error) { started = null; $('#go').disabled = false; $('#go').textContent = 'Start'; $('#clock').textContent = '0.00'; }
+  };
 }
 
 /* compass: point the top of the phone at a place (Times Square).
