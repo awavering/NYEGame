@@ -1874,6 +1874,8 @@ def api_tv():
         # Skip anything by players the host removed, so a prank name leaves the TV.
         current = [h for h in hist if h["pid"] in state["players"]]
         for h in current[-10:]:
+            card = card_by_id(h["card_id"]) or {}
+            finished = h["result"] == "done"
             feed.append(
                 {
                     "t": h["t"],
@@ -1881,6 +1883,13 @@ def api_tv():
                     "result": h["result"],
                     "prompt": h["prompt"],
                     "points": h["points"],
+                    # The card's public TV sentence (a hashtag, a G-force, how far off
+                    # Times Square...), so the ticker can say more than "completed".
+                    # Only cards with a tv_line have one: never About-you answers or ages.
+                    "detail": tv_line(card, h["name"], h["answer"])
+                    if finished and card.get("tv_line")
+                    else None,
+                    "photo": bool(h.get("photo")),
                 }
             )
         moments = [m for m in state["tv_moments"] if m["pid"] in state["players"]]
@@ -1888,7 +1897,15 @@ def api_tv():
         for m in moments:
             if m["kind"] in ("streak", "milestone"):
                 feed.append(
-                    {"t": m["t"], "name": m["name"], "result": m["kind"], "prompt": m["text"], "points": 0}
+                    {
+                        "t": m["t"],
+                        "name": m["name"],
+                        "result": m["kind"],
+                        "prompt": m["text"],
+                        "points": 0,
+                        "detail": None,
+                        "photo": False,
+                    }
                 )
         feed = sorted(feed, key=lambda f: f["t"])[-10:][::-1]
         # Everything else gets a full-screen moment, like a new photo.

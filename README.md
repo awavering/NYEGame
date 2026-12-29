@@ -85,7 +85,12 @@ phone counts words as the guest types and says how to fix it ("That's 7 words. T
 the TV when someone does the card ({name} is who did it, {answer} what they typed). It gets a
 few seconds full screen, like a new photo, at most one every 15 seconds. Haikus go up too
 (without the poet's name), plus "Who said it?" results ("Bob fooled Ann with …") and new
-G-force records. Streaks of 3, 5, 8, 12 and 20 tasks in a row show in the ticker, and so do milestones
+G-force records. The ticker along the bottom reads like an old city-builder news crawl: every task, skip,
+bonus, streak and milestone becomes a deadpan headline ("Ann skips "Build a lego model",
+citing "vibes.""), cards with a `tv_line` use that sentence instead, and photo tasks say so.
+When there are fewer than 8 headlines, filler news fills the gap ("Confetti futures up 12%
+ahead of midnight."); edit `FILLER` in `pages/tv.html` to add your own. Streaks of 3, 5, 8, 12
+and 20 tasks in a row show in the ticker, and so do milestones
 ("Ann completed task #100 of the night! 🎉", photo #50). At the finale, under the scores, the TV
 adds the night's stats: haikus written, votes cast, the busiest hour and the most-done task. Don't add a
 `tv_line` to a card that "Who said it?" quotes: the checker refuses, because it would give the

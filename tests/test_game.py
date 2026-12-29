@@ -1340,6 +1340,8 @@ def test_streaks_show_in_the_ticker(client, make_player):
         "result": "streak",
         "prompt": "is on a 3-task streak!",
         "points": 0,
+        "detail": None,
+        "photo": False,
     }
     assert tv_moments(client) == []  # streaks stay in the ticker, not full screen
 
@@ -1892,3 +1894,19 @@ def test_hashtag_needs_some_words(make_player):
     ann.give("resolution_2027")
     r = ann.respond("resolution_2027", answer="!!! ###")
     assert r.status_code == 400 and r.get_json()["error"] == "Type some words to turn into a hashtag."
+
+
+def test_ticker_gets_public_details_only(client, make_player):
+    ann = make_player("Ann")
+    ann.give("resolution_2027")
+    ann.respond("resolution_2027", answer="learn guitar")
+    ann.give("my_talent")
+    ann.respond("my_talent", answer="secret juggling")
+    ann.give("lego")
+    ann.upload("lego")
+    feed = client.get("/api/tv").get_json()["feed"]
+    by_prompt = {f["prompt"][:20]: f for f in feed}
+    assert any(f["detail"] == "🎯 2027 resolution, spotted by Ann: #LearnGuitar" for f in feed)
+    assert all("secret juggling" not in json.dumps(f) for f in feed)  # About-you answers stay private
+    assert any(f["photo"] for f in feed) and not all(f["photo"] for f in feed)
+    assert by_prompt
