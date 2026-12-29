@@ -120,9 +120,9 @@ def test_photo_upload_completes_the_card_and_is_resized(client, make_player):
 
 def test_junk_upload_is_rejected(make_player):
     ann = make_player()
-    ann.give("lego")
-    assert ann.upload("lego", data=b"not an image").status_code == 400
-    assert ann.me()["card"]["id"] == "lego"  # still theirs to complete
+    ann.give("duplo")
+    assert ann.upload("duplo", data=b"not an image").status_code == 400
+    assert ann.me()["card"]["id"] == "duplo"  # still theirs to complete
 
 
 def test_draw_prompt_names_the_thing_to_draw(make_player):
@@ -486,8 +486,8 @@ def test_two_games_on_one_day_get_separate_archive_folders(client, make_player, 
 
 def test_skipping_twice_in_a_row_has_to_wait(make_player):
     ann = make_player()
-    ann.give("lego")
-    assert ann.respond("lego", "decline").status_code == 200  # the first skip is free
+    ann.give("duplo")
+    assert ann.respond("duplo", "decline").status_code == 200  # the first skip is free
     me = ann.me()
     assert me["skip_wait"] > 0
     second = ann.respond(me["card"]["id"], "decline")
@@ -498,8 +498,8 @@ def test_skipping_twice_in_a_row_has_to_wait(make_player):
 
 def test_doing_a_card_ends_the_skip_wait(make_player):
     ann = make_player()
-    ann.give("lego")
-    ann.respond("lego", "decline")
+    ann.give("duplo")
+    ann.respond("duplo", "decline")
     ann.give("get_drink")
     ann.respond("get_drink")
     assert ann.me()["skip_wait"] == 0
@@ -1042,27 +1042,27 @@ def png_bytes(width, height):
 @pytest.mark.parametrize("side", [13000, 6000])
 def test_tiny_file_that_unpacks_into_a_giant_picture_is_refused(make_player, side):
     ann = make_player("Ann")
-    ann.give("lego")
+    ann.give("duplo")
     data = png_bytes(side, side)  # a few KB, but up to 169 megapixels (about 1 GB unpacked)
     assert len(data) < 100_000
-    r = ann.upload("lego", data)
+    r = ann.upload("duplo", data)
     assert r.status_code == 400 and r.get_json()["error"] == "That picture is too large. Try a normal photo."
-    assert ann.me()["card"]["id"] == "lego"  # still their card; nothing was saved
+    assert ann.me()["card"]["id"] == "duplo"  # still their card; nothing was saved
 
 
 def test_upload_over_the_size_limit_is_refused_before_reading(make_player):
     ann = make_player("Ann")
-    ann.give("lego")
-    r = ann.upload("lego", b"x" * (game.MAX_UPLOAD_MB * 1024 * 1024 + 1))
+    ann.give("duplo")
+    r = ann.upload("duplo", b"x" * (game.MAX_UPLOAD_MB * 1024 * 1024 + 1))
     assert r.status_code == 413 and "too big" in r.get_json()["error"]
 
 
 def test_big_phone_photo_still_works(make_player):
     ann = make_player("Ann")
-    ann.give("lego")
+    ann.give("duplo")
     buf = io.BytesIO()
     Image.new("RGB", (6000, 4000), (200, 50, 50)).save(buf, "JPEG")  # 24 MP, like a new phone
-    r = ann.upload("lego", buf.getvalue())
+    r = ann.upload("duplo", buf.getvalue())
     assert r.status_code == 200
     with game.lock:
         saved = game.state["photos"][-1]["file"]
@@ -1071,7 +1071,7 @@ def test_big_phone_photo_still_works(make_player):
 
 def test_photo_for_a_card_that_changed_meanwhile_is_refused(make_player, monkeypatch):
     ann = make_player("Ann")
-    ann.give("lego")
+    ann.give("duplo")
     real = game.shrink_photo
 
     def slow_shrink(stream):
@@ -1080,7 +1080,7 @@ def test_photo_for_a_card_that_changed_meanwhile_is_refused(make_player, monkeyp
         return real(stream)
 
     monkeypatch.setattr(game, "shrink_photo", slow_shrink)
-    r = ann.upload("lego")
+    r = ann.upload("duplo")
     assert r.status_code == 400 and "changed" in r.get_json()["error"]
     with game.lock:
         assert game.state["photos"] == []
@@ -1091,8 +1091,8 @@ def test_photo_for_a_card_that_changed_meanwhile_is_refused(make_player, monkeyp
 
 def test_host_can_remove_a_player(client, host, make_player):
     ann, troll = make_player("Ann"), make_player("RudeName")
-    troll.give("lego")
-    troll.upload("lego")
+    troll.give("duplo")
+    troll.upload("duplo")
     troll.give("crispy")
     troll.respond("crispy", answer="something rude")
     assert "RudeName" in json.dumps(client.get("/api/tv").get_json())
@@ -1362,8 +1362,8 @@ def test_old_moments_are_trimmed(make_player):
 
 
 def photo_by(player):
-    player.give("lego")
-    player.upload("lego")
+    player.give("duplo")
+    player.upload("duplo")
 
 
 def haiku_by(player, first_line):
@@ -1597,24 +1597,24 @@ def test_pulse_counts_active_phones(client, host, make_player):
 
 def test_pulse_lists_guests_stuck_on_a_card(client, host, make_player):
     ann, bob = make_player("Ann"), make_player("Bob")
-    ann.give("lego")
-    bob.give("lego")
+    ann.give("duplo")
+    bob.give("duplo")
     with game.lock:
         game.state["players"][ann.pid]["current"]["assigned_at"] -= 25 * 60
     assert pulse(client, host)["stuck"] == [
-        {"name": "Ann", "card": "Build a lego model and upload a photo of it", "minutes": 25}
+        {"name": "Ann", "card": "Build a Duplo model and upload a photo of it", "minutes": 25}
     ]
 
 
 def test_pulse_lists_cards_skipped_more_than_done(client, host, make_player):
     players = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"]]
     for p in players[:3]:
-        p.give("lego")
-        p.respond("lego", "decline")
-    players[3].give("lego")
-    players[3].upload("lego")
+        p.give("duplo")
+        p.respond("duplo", "decline")
+    players[3].give("duplo")
+    players[3].upload("duplo")
     (s,) = pulse(client, host)["skipped"]
-    assert (s["id"], s["skipped"], s["total"]) == ("lego", 3, 4)
+    assert (s["id"], s["skipped"], s["total"]) == ("duplo", 3, 4)
 
 
 def test_refused_answers_are_counted_per_card_with_the_reason(client, host, make_player):
@@ -1636,18 +1636,18 @@ def test_refused_answers_are_counted_per_card_with_the_reason(client, host, make
 def test_skips_and_card_changes_are_not_counted_as_confusion(client, host, make_player):
     ann = make_player("Ann")
     ann.give("intro")
-    ann.respond("lego")  # not their card any more
+    ann.respond("duplo")  # not their card any more
     ann.respond("intro", "decline")
     assert pulse(client, host)["refused"] == 0
 
 
 def test_failed_uploads_are_counted(client, host, make_player):
     ann = make_player("Ann")
-    ann.give("lego")
-    ann.upload("lego", b"not a picture")
+    ann.give("duplo")
+    ann.upload("duplo", b"not a picture")
     assert pulse(client, host)["upload_failed"] == 1
     cards = {c["id"]: c for c in client.get("/api/host/cards", headers=host).get_json()["cards"]}
-    assert cards["lego"]["refused"] == {"Could not read that image. Try another.": 1}
+    assert cards["duplo"]["refused"] == {"Could not read that image. Try another.": 1}
 
 
 def test_typical_time_to_finish_a_card(client, host, make_player):
@@ -1730,8 +1730,8 @@ def test_finale_shows_party_stats(client, host, make_player):
 def test_archive_recap(client, host, make_player):
     ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
     for p in (ann, bob, cat):
-        p.give("lego")
-        p.respond("lego", "decline")
+        p.give("duplo")
+        p.respond("duplo", "decline")
     for p in (ann, bob, cat):
         p.give("intro")
         p.respond("intro", answer="secret answer")
@@ -1749,7 +1749,8 @@ def test_archive_recap(client, host, make_player):
     assert recap["timeline"][0]["guests"] == 1
     assert recap["loved"][0]["prompt"].startswith("Meet someone new") and recap["loved"][0]["done"] == 3
     assert (
-        recap["skipped"][0]["prompt"].startswith("Build a lego model") and recap["skipped"][0]["skipped"] == 3
+        recap["skipped"][0]["prompt"].startswith("Build a Duplo model")
+        and recap["skipped"][0]["skipped"] == 3
     )
     ann_row = next(g for g in recap["guests"] if g["name"] == "Ann")
     assert (
@@ -1888,8 +1889,8 @@ def test_ticker_gets_public_details_only(client, make_player):
     ann.respond("resolution_2027", answer="learn guitar")
     ann.give("my_talent")
     ann.respond("my_talent", answer="secret juggling")
-    ann.give("lego")
-    ann.upload("lego")
+    ann.give("duplo")
+    ann.upload("duplo")
     feed = client.get("/api/tv").get_json()["feed"]
     by_prompt = {f["prompt"][:20]: f for f in feed}
     assert any(f["detail"] == "🎯 2027 resolution, spotted by Ann: #LearnGuitar" for f in feed)

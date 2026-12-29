@@ -85,7 +85,7 @@ the TV when someone does the card ({name} is who did it, {answer} what they type
 few seconds full screen, like a new photo, at most one every 15 seconds. Haikus go up too
 (without the poet's name), plus "Who said it?" results ("Bob fooled Ann with …") and new
 G-force records. The ticker along the bottom reads like an old city-builder news crawl: every task, skip,
-bonus, streak and milestone becomes a deadpan headline ("Ann skips "Build a lego model",
+bonus, streak and milestone becomes a deadpan headline ("Ann skips "Build a Duplo model",
 citing "vibes.""), cards with a `tv_line` use that sentence instead, and photo tasks say so.
 When there are fewer than 8 headlines, filler news fills the gap ("Confetti futures up 12%
 ahead of midnight."); edit `FILLER` in `pages/tv.html` to add your own. Streaks of 3, 5, 8, 12

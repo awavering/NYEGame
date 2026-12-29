@@ -155,8 +155,8 @@
     { "id": "cheers", "category": "Drinks", "type": "photo", "camera": "environment", "points": 3,
       "prompt": "Find someone with a different drink than yours, cheers them, and get a photo of the clink" },
 
-    { "id": "lego", "category": "Build", "type": "photo", "camera": "environment", "points": 5,
-      "prompt": "Build a lego model and upload a photo of it" },
+    { "id": "duplo", "category": "Build", "type": "photo", "camera": "environment", "points": 5,
+      "prompt": "Build a Duplo model and upload a photo of it" },
 
     { "id": "draw", "category": "Creative", "type": "draw", "points": 3, "starter": true,
       "prompt": "Draw {thing} and upload it",
