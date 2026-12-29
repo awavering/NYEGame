@@ -54,12 +54,11 @@
   video#cam { display:block; width:100%; border-radius:12px; background:#000; }
   .sprite { display:block; align-self:center; image-rendering:pixelated; }
   .big-num { font-size:56px; font-weight:900; text-align:center; line-height:1.1; }
-  /* Champagne carry: a glass whose bubbly tilts and sloshes with the phone */
-  .glass { width:120px; height:160px; margin:0 auto; position:relative; overflow:hidden;
-           border:4px solid rgba(255,255,255,.55); border-top:none; border-radius:0 0 48px 48px; }
-  .glass .liquid { position:absolute; left:-50%; width:200%; height:75%; bottom:-8%;
-                   background:linear-gradient(#ffe48a, #f3c13a); transition:transform .08s linear; }
-  .glass.danger { border-color:var(--bad); }
+  /* Champagne carry: an SVG flute whose bubbly tilts and sloshes with the phone */
+  .glass { display:block; width:130px; height:260px; margin:0 auto; }
+  .glass .outline { fill:rgba(255,255,255,.05); stroke:rgba(255,255,255,.75); stroke-width:2; transition:stroke .15s; }
+  .glass .stem { stroke:rgba(255,255,255,.75); stroke-width:3; stroke-linecap:round; fill:none; transition:stroke .15s; }
+  .glass.danger .outline, .glass.danger .stem { stroke:var(--bad); }
   .modal { position:fixed; inset:0; background:rgba(10,8,25,.92); display:flex; align-items:center; justify-content:center; padding:var(--s4); z-index:40; }
   .modal .card { width:100%; max-width:480px; text-align:center; max-height:92vh; overflow-y:auto; }
   /* "Best of the night" vote: photos in a grid, haikus in a list */
@@ -419,15 +418,39 @@ function beep() {
    The bubbly on screen tilts with the phone; past max_tilt it spills and
    they can try again. Only the biggest tilt of a clean walk is sent. */
 function cardTiltCarry(c, body) {
-  body.innerHTML = `<div class="glass" id="glass"><div class="liquid" id="liq"></div></div>
+  body.innerHTML = `<svg class="glass" id="glass" viewBox="0 0 120 260" role="img" aria-label="A glass of champagne">
+      <defs>
+        <!-- the bowl of the flute: the bubbly is clipped to this shape -->
+        <clipPath id="bowl"><path d="M38 12 L82 12 C85 62 84 112 76 142 C72 157 66 165 60 166 C54 165 48 157 44 142 C36 112 35 62 38 12 Z"/></clipPath>
+        <!-- pale, see-through champagne: lighter at the top -->
+        <linearGradient id="bubbly" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fffbea" stop-opacity=".88"/>
+          <stop offset="1" stop-color="#f6e29e" stop-opacity=".78"/>
+        </linearGradient>
+      </defs>
+      <g clip-path="url(#bowl)">
+        <!-- this group tilts with the phone (see cardTiltCarry) -->
+        <g id="liq">
+          <rect x="-60" y="58" width="240" height="220" fill="url(#bubbly)"/>
+          <rect x="-60" y="56" width="240" height="4" fill="#fffdf2" opacity=".85"/>
+          <circle cx="62" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.0s" begin="-2.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.0s" begin="-2.3s" repeatCount="indefinite"/></circle><circle cx="62" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.0s" begin="-0.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.0s" begin="-0.6s" repeatCount="indefinite"/></circle><circle cx="64" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.6s" begin="-2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.6s" begin="-2.4s" repeatCount="indefinite"/></circle><circle cx="51" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.1s" begin="-0.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.1s" begin="-0.3s" repeatCount="indefinite"/></circle><circle cx="70" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="1.7s" begin="-2.9s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="1.7s" begin="-2.9s" repeatCount="indefinite"/></circle><circle cx="62" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.8s" begin="-2.0s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.8s" begin="-2.0s" repeatCount="indefinite"/></circle><circle cx="67" cy="150" r="0.8" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.9s" begin="-0.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.9s" begin="-0.2s" repeatCount="indefinite"/></circle><circle cx="49" cy="150" r="0.8" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.0s" begin="-1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.0s" begin="-1.8s" repeatCount="indefinite"/></circle><circle cx="72" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.1s" begin="-1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.1s" begin="-1.8s" repeatCount="indefinite"/></circle><circle cx="54" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.0s" begin="-0.9s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.0s" begin="-0.9s" repeatCount="indefinite"/></circle><circle cx="48" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="1.7s" begin="-2.0s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="1.7s" begin="-2.0s" repeatCount="indefinite"/></circle><circle cx="61" cy="150" r="1.4" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="3.2s" begin="-2.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="3.2s" begin="-2.5s" repeatCount="indefinite"/></circle><circle cx="70" cy="150" r="1.1" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="2.1s" begin="-0.7s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="2.1s" begin="-0.7s" repeatCount="indefinite"/></circle><circle cx="57" cy="150" r="0.8" fill="#fff"><animate attributeName="cy" from="152" to="62" dur="1.7s" begin="-2.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.9;.9;0" dur="1.7s" begin="-2.3s" repeatCount="indefinite"/></circle>
+        </g>
+      </g>
+      <path class="outline" d="M38 12 L82 12 C85 62 84 112 76 142 C72 157 66 165 60 166 C54 165 48 157 44 142 C36 112 35 62 38 12 Z"/>
+      <path d="M44 24 C42 62 42 100 47 132" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none" opacity=".35"/>
+      <path class="stem" d="M60 166 L60 238"/>
+      <ellipse class="outline" cx="60" cy="242" rx="28" ry="6"/>
+    </svg>
     <div class="big-num" id="ctime">${c.seconds}s</div>
     <button class="big" id="go">Pick up the glass</button>`;
   let running = false, beta = 0, gamma = 0, maxTilt = 0, endsAt = 0;
   const onOrient = (e) => {
     if (e.beta == null) return;
     beta = e.beta; gamma = e.gamma;
-    // Slosh: the surface leans against the tilt and slides toward the low side.
-    $('#liq').style.transform = `translateY(${Math.max(-30, Math.min(30, beta * 0.6))}px) rotate(${-gamma}deg)`;
+    // Slosh: the surface stays level while the glass tips (so it leans against
+    // the tilt) and slides toward the low side. 60,110 is the middle of the bowl.
+    const slide = Math.max(-24, Math.min(24, beta * 0.5));
+    $('#liq').setAttribute('transform', `translate(0 ${slide.toFixed(1)}) rotate(${(-gamma).toFixed(1)} 60 110)`);
     if (!running) return;
     const tilt = tiltOf(beta, gamma);
     maxTilt = Math.max(maxTilt, tilt);
