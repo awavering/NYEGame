@@ -195,6 +195,14 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
             errors.append(
                 f'{where}: "hide_after" must be less than "target_seconds", or the clock never hides.'
             )
+    if "quiz" in card:
+        # "quiz": the "Who said it?" question this card's answers turn into,
+        # e.g. "Who's never going to eat {answer}?".
+        quiz = card["quiz"]
+        if ctype != "text" or not isinstance(quiz, str) or "{answer}" not in quiz:
+            errors.append(f'{where}: "quiz" only works on text cards, as a sentence with {{answer}} in it.')
+    if "quiz_lowercase" in card and (not isinstance(card["quiz_lowercase"], bool) or "quiz" not in card):
+        errors.append(f'{where}: "quiz_lowercase" must be true or false, on a card with a "quiz".')
     if ctype == "who_said_it":
         # "from" lists the text cards whose answers can be quoted. Checked
         # against the other cards in validate(), once every id is known.
