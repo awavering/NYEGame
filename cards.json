@@ -131,6 +131,22 @@
       "prompt": "Ask the people around you: what's one thing you want to do more of in 2027?",
       "hint": "Press Done once you've asked." },
 
+    { "id": "ask_best_advice", "category": "Social", "type": "confirm", "points": 1,
+      "prompt": "Ask your group: what's the best advice you got this year?",
+      "hint": "Press Done once you've asked." },
+
+    { "id": "ask_surprise_2026", "category": "Social", "type": "confirm", "points": 1,
+      "prompt": "Ask the people you're with: what surprised you most about 2026?",
+      "hint": "Press Done once you've asked." },
+
+    { "id": "ask_new_tradition", "category": "Social", "type": "confirm", "points": 1,
+      "prompt": "Ask your group: what's a tradition you'd like to start in 2027?",
+      "hint": "Press Done once you've asked." },
+
+    { "id": "ask_thank_someone", "category": "Social", "type": "confirm", "points": 1,
+      "prompt": "Ask the people around you: who's someone you'd like to thank from this year?",
+      "hint": "Press Done once you've asked." },
+
     { "id": "get_drink", "category": "Drinks", "type": "confirm", "points": 1, "starter": true,
       "prompt": "Get a drink. If you already have one, get someone else a drink.",
       "weights": { "early": 2, "mid": 1, "late": 1 } },
