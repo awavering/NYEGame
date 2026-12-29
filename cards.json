@@ -57,10 +57,10 @@
       "placeholder": "Their favorite color" },
 
     { "id": "talent", "category": "Social", "type": "text", "points": 2,
-      "prompt": "Find someone with a hidden talent and get them to show you. What is it?",
+      "prompt": "Find someone with an unusual talent and get them to show you. What is it?",
       "max_words": 8,
       "placeholder": "Their talent, in a few words",
-      "tv_line": "🤹 {name} found someone with a hidden talent: {answer}" },
+      "tv_line": "🤹 {name} found someone with an unusual talent: {answer}" },
 
     { "id": "best_2026", "category": "Social", "type": "text", "points": 1,
       "prompt": "Get someone's best memory of 2026 in exactly five words",
@@ -82,7 +82,7 @@
       "tv_line": "🎯 {name} heard this 2027 resolution: {answer}" },
 
     { "id": "my_talent", "category": "About you", "type": "text", "points": 1,
-      "prompt": "What's your weirdest hidden talent?",
+      "prompt": "What's your most unusual talent?",
       "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
       "max_words": 8,
       "placeholder": "Your talent, in a few words" },
