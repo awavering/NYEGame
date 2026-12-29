@@ -95,3 +95,31 @@ def test_haiku_syllable_counter(tmp_path):
     result = subprocess.run(["node", str(js)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == cases
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_compass_maths(tmp_path):
+    """The phone's direction maths, run in node: which way Times Square is from
+    a few places, and how far apart two directions are."""
+    play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
+    js = tmp_path / "compass.js"
+    js.write_text(
+        js_function(play, "bearingTo")
+        + js_function(play, "degreesOff")
+        + "const r = (n) => Math.round(n * 10) / 10;\n"
+        + "console.log(JSON.stringify({\n"
+        + "  denver: r(bearingTo(39.7392, -104.9903, 40.758, -73.9855)),\n"
+        + "  brooklyn: r(bearingTo(40.6782, -73.9442, 40.758, -73.9855)),\n"
+        + "  boston: r(bearingTo(42.3601, -71.0589, 40.758, -73.9855)),\n"
+        + "  off: [degreesOff(350, 10), degreesOff(10, 350), degreesOff(90, 270), degreesOff(45, 45), degreesOff(0, 181)],\n"
+        + "}));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "denver": 77.4,
+        "brooklyn": 338.6,
+        "boston": 234.8,
+        "off": [20, 20, 180, 0, 179],
+    }

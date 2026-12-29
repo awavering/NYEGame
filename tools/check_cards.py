@@ -31,6 +31,7 @@ CARD_TYPES = {
     "light",
     "who_said_it",
     "haiku",
+    "compass",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
@@ -157,6 +158,19 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         mins = card.get("min_answers", 10)
         if not isinstance(mins, int) or isinstance(mins, bool) or mins < 1:
             errors.append(f'{where}: "min_answers" must be a whole number, 1 or more.')
+    if ctype == "compass":
+        # "target": the place to point at, e.g. {"name": "Times Square", "lat": 40.758, "lng": -73.9855}.
+        t = card.get("target")
+        ok = (
+            isinstance(t, dict)
+            and isinstance(t.get("name"), str)
+            and _is_number(t.get("lat"))
+            and _is_number(t.get("lng"))
+            and -90 <= t["lat"] <= 90
+            and -180 <= t["lng"] <= 180
+        )
+        if not ok:
+            errors.append(f'{where}: compass needs "target": {{"name": ..., "lat": ..., "lng": ...}}.')
     if ctype == "who_said_it":
         # "from" lists the text cards whose answers can be quoted. Checked
         # against the other cards in validate(), once every id is known.
