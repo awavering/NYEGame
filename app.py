@@ -1196,7 +1196,7 @@ def api_respond():
                 screen = result_screen(
                     "Stop the clock",
                     "Perfect timing! ⏱️" if bonus else f"Off by {off:.2f}s",
-                    main=f"You stopped at {value:.2f} seconds. The aim was {target_s:g}.",
+                    main=f"You stopped at {value:.2f} seconds. The target was {target_s:g} seconds.",
                     tone="good" if bonus else "neutral",
                 )
 
