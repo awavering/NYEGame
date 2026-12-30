@@ -142,6 +142,7 @@ def edited(mutate):
             '"quiz" only works on text cards',
         ),
         (lambda d: d["cards"][0].update(type="text", quiz_lowercase=True), '"quiz_lowercase" must be'),
+        (lambda d: d["cards"][0].update(paused="yes"), '"paused" must be true or false'),
         (lambda d: d["cards"][0].update(type="poll"), "poll cards need"),
         (lambda d: d["cards"][0].update(type="poll", options=["Yes", "x" * 31]), "up to 30 characters"),
         (lambda d: d["cards"][0].update(type="text", options=["A", "B"]), "only poll cards have options"),

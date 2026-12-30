@@ -518,7 +518,8 @@ def pick_card(pid, first=False):
     first=True (just joined): only "starter" cards, so nobody's first task is
     "put your phone in a box for 15 minutes"."""
     p = state["players"][pid]
-    pool = load_cards()["cards"]
+    # "paused": true takes a card out of the deck without deleting it.
+    pool = [c for c in load_cards()["cards"] if not c.get("paused")]
     # A "who said it?" card can only be dealt once there is something to
     # quote (see who_said_it_quote). Early in the night there usually isn't,
     # so those cards sit out of the deck until there is.
@@ -754,11 +755,13 @@ def public_card(p):
 
 
 def ensure_current(p, pid):
-    """Make sure the player has a valid card (cards.json may have changed)."""
+    """Make sure the player has a valid card (cards.json may have changed:
+    a card that was removed or paused is swapped for a new one)."""
     cur = p.get("current")
     if state["finale"]:
         return
-    if not cur or not card_by_id(cur["card_id"]):
+    card = card_by_id(cur["card_id"]) if cur else None
+    if not card or card.get("paused"):
         pick_card(pid)
 
 
