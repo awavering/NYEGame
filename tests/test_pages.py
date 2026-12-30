@@ -236,3 +236,24 @@ def test_ticker_headlines(tmp_path):
     assert out["quiet"] == 8  # 2 real headlines + 6 fillers
     assert out["busy"] == 16  # plenty of news: no fillers
     assert out["empty"] == 8 and out["fillers"] >= 8  # a fresh party still has a ticker
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_finale_headlines_rotate_starting_with_the_right_one(tmp_path):
+    """The TV finale headline cycles through three; which comes first depends
+    on how the game ended. On Dec 31 'Here's to' names next year."""
+    tv = (ROOT / "pages" / "tv.html").read_text(encoding="utf-8")
+    js = tmp_path / "titles.js"
+    js.write_text(
+        "const RealDate = Date;\n"
+        + "globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : ['2026-12-31T23:59:00'])); } };\n"
+        + js_function(tv, "finaleTitles")
+        + "console.log(JSON.stringify({ midnight: finaleTitles('midnight'), thanks: finaleTitles('thanks') }));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "midnight": ["🎆 HAPPY NEW YEAR! 🎆", "🥂 HERE'S TO 2027! 🥂", "🎉 THANKS FOR PLAYING! 🎉"],
+        "thanks": ["🎉 THANKS FOR PLAYING! 🎉", "🎆 HAPPY NEW YEAR! 🎆", "🥂 HERE'S TO 2027! 🥂"],
+    }
