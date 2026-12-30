@@ -1922,3 +1922,11 @@ def test_who_said_it_without_a_quiz_sentence_shows_the_quote(make_player, monkey
     card = ann.me()["card"]
     assert card["prompt"] == "Who answered “What's your most unusual talent?” like this?"
     assert card["quote"] == "Juggling" and card["quote_in_prompt"] is False
+
+
+def test_photos_are_cached_but_the_join_code_is_not(client):
+    """Photo files never change, so browsers may keep them; the join QR depends on the address."""
+    with open(os.path.join(game.UPLOADS, "abc.jpg"), "wb") as f:
+        f.write(b"jpeg")
+    assert "max-age=604800" in client.get("/photos/abc.jpg").headers["Cache-Control"]
+    assert client.get("/qr/join.png").headers["Cache-Control"] == "no-store"

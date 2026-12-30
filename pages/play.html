@@ -51,7 +51,6 @@
   #cardtitle:focus { outline:none; }
   .toast { position:fixed; left:50%; top:var(--s4); transform:translateX(-50%); background:var(--good); color:#06281b; font-weight:800; padding:var(--s3) var(--s4); border-radius:12px; z-index:50; max-width:90%; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,.4); }
   canvas#pad { display:block; width:100%; aspect-ratio:1/1; background:#fff; border-radius:12px; touch-action:none; }
-  video#cam { display:block; width:100%; border-radius:12px; background:#000; }
   .sprite { display:block; align-self:center; image-rendering:pixelated; }
   .big-num { font-size:56px; font-weight:900; text-align:center; line-height:1.1; }
   /* Champagne carry: an SVG flute whose bubbly tilts and sloshes with the phone */
@@ -113,7 +112,6 @@ let pollResult = null;   // a poll card's results, shown right after answering i
 let dismissedVote = null;
 let clockOffset = 0;       // server time minus phone time
 let timers = [];            // intervals to clean up when the card changes
-let camStream = null;
 
 async function api(path, opts) {
   try { const r = await fetch(path, opts); return await r.json(); }
@@ -207,8 +205,7 @@ function drawShell() {
   $('#shell .pts').textContent = me.points + (me.flat_points ? (me.points === 1 ? ' task' : ' tasks') : ' pts');
 }
 
-function clearTimers() { timers.forEach(clearInterval); timers = []; stopCam(); }
-function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
+function clearTimers() { timers.forEach(clearInterval); timers = []; }
 
 /* ---------- full-screen events: finale, poll results, vote ---------- */
 function drawModal() {
@@ -296,7 +293,7 @@ function drawCard() {
   drawSkip();
   const body = $('#body');
   ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
-     timer: cardTimer, gforce: cardGforce, light: cardLight,
+     timer: cardTimer, gforce: cardGforce,
      who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass,
      tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock,
      poll: cardPoll }[c.type] || cardConfirm)(c, body);
@@ -837,38 +834,6 @@ function cardGforce(c, body) {
       }
     }, 1000);
     timers.push(iv);
-  };
-}
-
-/* brightest light: live camera view with a brightness meter, then snap a photo */
-async function cardLight(c, body) {
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
-    body.innerHTML = `<p class="hint">Live camera needs the https:// link. You can still take a photo of the brightest light.</p>`;
-    return cardPhoto(c, body.appendChild(document.createElement('div')));
-  }
-  body.innerHTML = `<video id="cam" autoplay playsinline muted></video>
-    <div class="big-num" id="lum">--</div><button class="big" id="snap">Snap the brightest spot</button>`;
-  try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-  } catch (e) { body.innerHTML = `<p class="hint">Camera access is turned off. You can skip this one.</p>`; return; }
-  const v = $('#cam'); v.srcObject = camStream;
-  const probe = document.createElement('canvas'); probe.width = 32; probe.height = 24;
-  const pctx = probe.getContext('2d', { willReadFrequently: true });
-  let level = 0;
-  timers.push(setInterval(() => {
-    if (!v.videoWidth) return;
-    pctx.drawImage(v, 0, 0, 32, 24);
-    const d = pctx.getImageData(0, 0, 32, 24).data;
-    let best = 0;
-    for (let i = 0; i < d.length; i += 4) { const l = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2]; if (l > best) best = l; }
-    level = Math.round(best / 255 * 100);
-    $('#lum').textContent = level + '% bright';
-  }, 250));
-  $('#snap').onclick = () => {
-    const cv = document.createElement('canvas');
-    cv.width = v.videoWidth; cv.height = v.videoHeight;
-    cv.getContext('2d').drawImage(v, 0, 0);
-    cv.toBlob(b => uploadBlob(b, level + '% bright'), 'image/jpeg', 0.85);
   };
 }
 

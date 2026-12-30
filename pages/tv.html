@@ -28,7 +28,10 @@
   /* the QR is sized by screen height too, so the column always fits without scrolling */
   .left #qr { width:clamp(120px, 20vh, 260px); background:#fff; border-radius:18px; padding:8px; }
   #title { text-align:center; }
-  .url { font-family:ui-monospace,Menlo,monospace; font-size:clamp(12px,1.1vw,20px); color:var(--accent); word-break:break-all; }
+  /* the join address: one line across the whole join row, so it reads as one address.
+     fitJoinUrl() shrinks it if a narrow screen would still cut it off. */
+  .url { grid-column:1 / -1; text-align:center; white-space:nowrap; overflow:hidden;
+         font-family:ui-monospace,Menlo,monospace; font-size:clamp(14px,1.35vw,28px); font-weight:700; color:var(--accent); }
   .clock { color:var(--ink); font-size:clamp(18px,1.8vw,34px); font-weight:800; text-align:center; }
   /* mascot: a pixel-art sprite that only appears while someone's caption for it is
      current. --px (set by script) is the whole-number scale shared by the dog and her
@@ -170,12 +173,12 @@
       <div class="joinqr">
         <div class="label">Scan to play</div>
         <img id="qr" src="/qr/join.png" alt="Join QR code">
-        <div class="url" id="joinurl"></div>
       </div>
       <div class="stats">
         <div class="stat"><div class="n" id="players">0</div><div class="label">Players</div></div>
         <div class="stat good"><div class="n" id="done">0</div><div class="label">Tasks completed</div><div class="sub" id="skipped"></div></div>
       </div>
+      <div class="url" id="joinurl"></div>
     </div>
     <div class="section cats" id="cats"></div>
     <div class="section boardwrap"><div class="label">Leaderboard</div><ol class="board" id="board"></ol></div>
@@ -687,6 +690,15 @@ function fitMascot() {
   mascot.classList.remove('on');
 }
 
+/* Keep the join address on one line: shrink it until it fits the side column. */
+function fitJoinUrl() {
+  const el = $('#joinurl');
+  el.style.fontSize = '';   // start from the CSS size each time (the screen may have changed)
+  let size = parseFloat(getComputedStyle(el).fontSize);
+  while (el.scrollWidth > el.clientWidth && size > 10) el.style.fontSize = (size -= 1) + 'px';
+}
+addEventListener('resize', fitJoinUrl);
+
 function showMascot(url) { dog.onload = fitMascot; dog.src = url; }
 window.addEventListener('resize', fitMascot);
 dog.addEventListener('animationend', (e) => { if (e.animationName === 'hop') dog.classList.remove('hop'); });
@@ -714,7 +726,8 @@ async function tick() {
 
   midnightAt = Date.now() + d.seconds_to_midnight * 1000;
 
-  $('#joinurl').textContent = d.join_url.replace(/^https?:\/\//, '');
+  const url = d.join_url.replace(/^https?:\/\//, '');
+  if ($('#joinurl').textContent !== url) { $('#joinurl').textContent = url; fitJoinUrl(); }
   $('#players').textContent = d.players;
   $('#done').textContent = d.completed;
   $('#skipped').textContent = d.declined ? `${d.declined} skipped` : '';

@@ -58,7 +58,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&a
 // Plain-English names for the card types (cards.json "type").
 const TYPES = {
   confirm: 'Done button', text: 'Text answer', number: 'Number answer', photo: 'Photo', draw: 'Drawing',
-  timer: 'Timer', gforce: 'G-force', light: 'Brightest light',
+  timer: 'Timer', gforce: 'G-force',
   who_said_it: 'Who said it?', haiku: 'Haiku (5-7-5)', compass: 'Compass: point at a place',
   tilt_carry: 'Tilt: carry without spilling', face_down: 'Face down timer', stop_clock: 'Stop the clock',
   poll: 'Poll',
@@ -95,9 +95,8 @@ function cardHtml(c) {
   if (c.image) chips.push(`<span class="chip"><img class="sprite" src="/assets/${esc(c.image)}" alt=""> ${esc(c.image)}</span>`);
 
   const details = [`<span>id <b>${esc(c.id)}</b></span>`];
-  if (c.camera && ['photo', 'light'].includes(c.type)) details.push(`<span>${esc(CAMERAS[c.camera] || c.camera)}</span>`);
+  if (c.camera && c.type === 'photo') details.push(`<span>${esc(CAMERAS[c.camera] || c.camera)}</span>`);
   if (c.type === 'timer') details.push(`<span><b>${esc(c.minutes)}</b> minutes</span>`);
-  if (c.location) details.push(`<span>hidden: <b>${esc(c.location)}</b></span>`);
   if (c.placeholder) details.push(`<span>box says “${esc(c.placeholder)}”</span>`);
   if (c.max_words) details.push(`<span>up to <b>${esc(c.max_words)}</b> words</span>`);
   if (c.options) details.push(`<span>answers: <b>${c.options.map(esc).join(' · ')}</b></span>`);
