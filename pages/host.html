@@ -12,8 +12,9 @@
   section { background:#1f1b36; border-radius:16px; padding:16px; margin:14px 0; }
   button { font-size:15px; border:none; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer; background:#ffcc33; color:#222; margin:3px; }
   button.dim { background:#3a3562; color:#f4f1ff; } button.red { background:#ff6b81; color:#2a0710; }
+  button:disabled { opacity:.35; cursor:default; }   /* e.g. Close vote when no vote is running */
   input, select { font-size:15px; padding:8px; border-radius:8px; border:1px solid #3a3562; background:#14112a; color:#f4f1ff; margin:3px; }
-  .row { display:flex; flex-wrap:wrap; align-items:center; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
   .photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; }
   .ph { background:#14112a; border-radius:10px; padding:6px; font-size:12px; } .ph img { width:100%; border-radius:6px; }
   .ph.hidden img { opacity:.25; }
@@ -49,7 +50,7 @@
 
 <section>
   <h2>Polls so far</h2>
-  <p class="dim-t">Polls are cards in the deck (type "poll" in cards.json). Phones see the results after answering, and the TV shows the tally every 3 answers.</p>
+  <p class="dim-t">Each poll is a card in the deck. Guests see the results after voting, and the TV shows the tally every 3 votes.</p>
   <table id="polls"></table>
 </section>
 
@@ -69,7 +70,7 @@
 </section>
 
 <section>
-  <h2>Moments</h2>
+  <h2>Midnight</h2>
   <div class="row"><span class="dim-t">The midnight countdown and finale start by themselves at midnight.</span></div>
   <div class="row">
     <button class="red" id="endearly">End the game early 🎉</button>
@@ -123,7 +124,7 @@ async function load() {
   const r = await fetch('/api/host/data', { headers: { 'X-Host-Key': key } });
   if (!r.ok) { $('#status').textContent = 'Wrong or missing key. Open this page with ?key=YOURKEY'; return; }
   const d = await r.json();
-  $('#status').textContent = `${d.players.length} players · phase: ${d.phase} · ${d.minutes_to_midnight} min to midnight`;
+  $('#status').textContent = `${d.players.length} player${d.players.length === 1 ? '' : 's'} · ${d.phase} in the night · ${untilMidnight(d.minutes_to_midnight)}`;
 
   // Poll cards: each one's answers so far, the most popular first.
   $('#polls').innerHTML = d.polls.map(p => `<tr><td><b>${esc(p.question)}</b></td>
@@ -142,6 +143,9 @@ async function load() {
     : a.done ? 'The automatic vote has already happened tonight.'
     : `Starts by itself ${a.minutes} min before midnight (best photo, or best haiku if there aren't two photos) and closes ${a.open_minutes} min later. It won't interrupt a vote you're running.`;
   const v = d.vote;
+  // Close and Clear only do something while there's a vote.
+  $('#voteclose').disabled = !(v && v.open);
+  $('#voteclear').disabled = !v;
   $('#votestate').textContent = !v ? 'No vote running'
     : v.open ? `OPEN: best ${v.kind} · ${v.count} vote${v.count === 1 ? '' : 's'} · ${v.entries} to choose from`
     : `Closed: ${v.result.winners.length ? v.result.winners.map(w => w.name + ' (' + w.votes + ')').join(', ') + ' won' : 'no votes'}`;
@@ -149,13 +153,20 @@ async function load() {
   $('#saveproblem').hidden = !d.save_problem;
   $('#saveproblem').textContent = d.save_problem ? '⚠️ ' + d.save_problem : '';
   // Each player has a small ✕ button to take them out of the game.
-  $('#players').innerHTML = d.players.map(p => `<span style="display:inline-block;background:#14112a;border-radius:8px;padding:4px 4px 4px 10px;margin:3px">${esc(p.name)} <b>${p.points}</b>
+  $('#players').innerHTML = d.players.map(p => `<span style="display:inline-block;background:#14112a;border-radius:8px;padding:4px 4px 4px 10px;margin:3px">${esc(p.name)} <b>${p.points}</b> <span class="dim-t">${d.flat_points ? 'task' : 'pt'}${p.points === 1 ? '' : 's'}</span>
       <button class="dim" data-remove="${esc(p.pid)}" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}" style="padding:2px 8px;margin-left:4px">✕</button></span>`).join('') || '<span class="dim-t">Nobody yet</span>';
   document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
     if (confirm(`Remove ${b.dataset.name} from the game? Their photos are hidden from the TV and their name leaves the scoreboard.`))
       call('/api/host/player/remove', { pid: b.dataset.remove });
   });
   $('#answers').innerHTML = d.answers.map(a => `<tr><td><b>${esc(a.name)}</b></td><td class="dim-t">${esc(a.prompt)}</td><td>${esc(a.answer)}</td></tr>`).join('');
+}
+
+/* "52 hr 37 min to midnight" reads better than "3157 min to midnight". */
+function untilMidnight(min) {
+  if (min <= 0) return 'past midnight';
+  if (min < 90) return `${min} min to midnight`;
+  return `${Math.floor(min / 60)} hr ${min % 60} min to midnight`;
 }
 
 /* Party pulse: is the party busy or flagging, and is anything going wrong?

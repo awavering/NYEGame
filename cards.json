@@ -91,13 +91,13 @@
 
     { "id": "my_2026", "category": "About you", "type": "text", "points": 1, "max_words": 8,
       "prompt": "Your best memory of 2026, in a few words",
-      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "hint": "Your answer might come up later as a \"Who said it?\" question.",
       "quiz": "Whose best memory of 2026 is “{answer}”?",
       "placeholder": "Your best memory" },
 
     { "id": "my_resolution", "category": "About you", "type": "text", "points": 1,
       "prompt": "What's your 2027 resolution?",
-      "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
+      "hint": "Your answer might come up later as a \"Who said it?\" question.",
       "max_words": 8,
       "quiz": "Whose 2027 resolution is “{answer}”?",
       "placeholder": "Your resolution",
