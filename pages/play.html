@@ -61,7 +61,7 @@
   .glass.danger .outline, .glass.danger .stem { stroke:var(--bad); }
   .modal { position:fixed; inset:0; background:rgba(10,8,25,.92); display:flex; align-items:center; justify-content:center; padding:var(--s4); z-index:40; }
   .modal .card { width:100%; max-width:480px; text-align:center; max-height:92vh; overflow-y:auto; }
-  /* "Best of the night" vote: photos in a grid, haikus in a list */
+  /* vote cards: photos in a grid, haikus in a list */
   .ballot { display:grid; grid-template-columns:1fr 1fr; gap:var(--s2); }
   .ballot.haikus { grid-template-columns:1fr; }
   /* poll results: one bar per answer, yours marked */
@@ -76,10 +76,8 @@
   .ballot button { background:#2a2650; color:var(--ink); border:3px solid transparent; border-radius:12px; padding:var(--s1); font:inherit; cursor:pointer; }
   .ballot button img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; display:block; }
   .ballot button .h { padding:var(--s2); font-style:italic; text-align:left; font-size:15px; }
-  .ballot button.picked { border-color:var(--accent); }
-  .ballot button:disabled { opacity:.45; }
-  .ballot .tag { display:block; font-size:12px; color:var(--dim); padding-top:2px; }
-  .emoji { font-size:120px; line-height:1.1; }
+    .ballot button:disabled { opacity:.45; }
+    .emoji { font-size:120px; line-height:1.1; }
   .opts button { width:100%; background:#3a3562; color:var(--ink); }
   .small { color:var(--dim); font-size:14px; }
   /* Haiku card: the 5-7-5 reminder and the three lines */
@@ -113,7 +111,6 @@ let pid = localStorage.getItem('pid');
 let me = null;
 let cardKey = '', modalKey = '';
 let resultScreen = null; // the result screen after answering a poll, trivia, guess or score card (from the server)
-let dismissedVote = null;
 let clockOffset = 0;       // server time minus phone time
 let timers = [];            // intervals to clean up when the card changes
 
@@ -213,7 +210,7 @@ function drawShell() {
 
 function clearTimers() { timers.forEach(clearInterval); timers = []; }
 
-/* ---------- full-screen events: finale, poll results, vote ---------- */
+/* ---------- full-screen events: finale, result screens ---------- */
 function drawModal() {
   const el = $('#modal');
   let key = 'none', html = '';
@@ -245,38 +242,12 @@ function drawModal() {
       ${r.stat ? `<p class="small">${esc(r.stat)}</p>` : ''}
       ${r.tv_note || r.tv ? `<p class="small tv">📺 ${esc(r.tv_note || 'You\'ll be shown on the TV.')}</p>` : ''}
       <button class="big" id="pnext">Next task</button></div></div>`;
-  } else if (me.vote && dismissedVote !== me.vote.id) {
-    // Best-of vote. The key includes their pick, so it redraws when they change it.
-    const v = me.vote;
-    key = 'vote' + v.id + '|' + (v.voted || '') + '|' + v.entries.length;
-    const items = v.entries.map(e => {
-      const tag = e.mine ? 'Yours' : (e.key === v.voted ? 'Your vote ✓' : '');
-      const inside = v.kind === 'photo'
-        ? `<img src="${esc(e.url)}" alt="Photo by ${esc(e.name)}">`
-        : `<div class="h">${e.lines.map(esc).join('<br>')}</div>`;
-      return `<button data-key="${esc(e.key)}" class="${e.key === v.voted ? 'picked' : ''}" ${e.mine ? 'disabled' : ''}
-        aria-pressed="${e.key === v.voted}">${inside}<span class="tag">${tag}</span></button>`;
-    }).join('');
-    html = `<div class="modal"><div class="card"><div class="cat">Vote · the winner gets +${v.bonus}</div>
-      <h2>Tap the ${esc(v.label)} of the night</h2>
-      <p class="small">${v.voted ? 'Vote counted. You can change it until the host closes the vote.' : 'One vote each. You can\'t vote for your own.'}</p>
-      <div class="ballot ${v.kind === 'haiku' ? 'haikus' : ''}">${items}</div>
-      <div class="msg" id="vmsg" role="alert"></div><button class="skip" id="vskip">${v.voted ? 'Done' : 'Not now'}</button></div></div>`;
   }
   if (key === modalKey) return;
   modalKey = key; el.innerHTML = html;
   if (key.startsWith('result')) {
     $('#pnext').onclick = () => { resultScreen = null; drawModal(); };
     $('#pnext').focus();
-  }
-  if (key.startsWith('vote')) {
-    const v = me.vote;
-    el.querySelectorAll('.ballot button').forEach(b => b.onclick = async () => {
-      const r = await post('/api/vote', { pid, key: b.dataset.key });
-      if (r.error) { $('#vmsg').textContent = r.error; return; }
-      toast('Vote counted!'); refresh();
-    });
-    $('#vskip').onclick = () => { dismissedVote = v.id; drawModal(); };
   }
 }
 
@@ -309,7 +280,7 @@ function drawCard() {
      timer: cardTimer, gforce: cardGforce,
      who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass,
      tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock,
-     poll: cardPoll, trivia: cardPoll }[c.type] || cardConfirm)(c, body);
+     poll: cardPoll, trivia: cardPoll, best_of: cardBestOf }[c.type] || cardConfirm)(c, body);
   // Move focus to the new card's title, so a screen reader reads the new task
   // instead of staying on the button that was just pressed (which is gone).
   $('#cardtitle').focus({ preventScroll: true });
@@ -729,6 +700,20 @@ function cardWhoSaidIt(c, body) {
     buttons.forEach(x => x.disabled = true);
     const r = await respond('done', b.dataset.i);
     // ...and turn them back on if the guess didn't go through.
+    if (r.error) buttons.forEach(x => x.disabled = false);
+  });
+}
+
+/* vote card: tap the best of a few photos or haikus (no names on them) */
+function cardBestOf(c, body) {
+  const haikus = c.entries.some(e => e.lines);
+  body.innerHTML = `<div class="ballot ${haikus ? 'haikus' : ''}">${c.entries.map((e, i) => `<button data-i="${i}">${
+    e.url ? `<img src="${esc(e.url)}" alt="Option ${i + 1}">` : `<div class="h">${e.lines.map(esc).join('<br>')}</div>`
+  }</button>`).join('')}</div>`;
+  const buttons = body.querySelectorAll('.ballot button');
+  buttons.forEach(b => b.onclick = async () => {
+    buttons.forEach(x => x.disabled = true);   // one tap, one vote
+    const r = await respond('done', b.dataset.i);
     if (r.error) buttons.forEach(x => x.disabled = false);
   });
 }

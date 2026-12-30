@@ -58,6 +58,8 @@
   .bounce .cap { padding-top:8px; line-height:1.15; }
   .bounce .cap b { display:block; font-size:calc(var(--cw) * .1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .bounce .cap span { display:block; font-size:calc(var(--cw) * .06); color:#555; height:2.4em; overflow:hidden; }
+  /* votes from the vote cards ("🏆 5 votes · leading"); empty until someone votes */
+  .bounce .cap em { display:block; font-style:normal; font-weight:800; font-size:calc(var(--cw) * .065); color:#b8860b; min-height:1.2em; }
 
   /* ---- right column ---- */
   .stats { display:flex; flex-direction:column; gap:var(--gap); text-align:center; }
@@ -85,7 +87,7 @@
   /* The items are written out twice, so sliding left by half loops seamlessly. */
   @keyframes ticker { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 
-  /* ---- full-screen overlays: vote, countdown, finale ---- */
+  /* ---- full-screen overlays: countdown, finale ---- */
   #overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(8,6,20,.9); z-index:20; padding:4vw; }
   #overlay.show { display:flex; }
   .big { text-align:center; max-width:1800px; width:100%; position:relative; z-index:2; }
@@ -114,14 +116,11 @@
   .slide img { width:100%; height:min(56vh,32vw); object-fit:cover; border-radius:10px; display:block; transition:opacity .5s; }
   .slide b { display:block; font-size:clamp(18px,2vw,34px); padding-top:8px; }
 
-  /* best-of vote: thumbnails while open, the winner when closed */
-  .vthumbs { display:flex; flex-wrap:wrap; justify-content:center; gap:1vw; margin-top:3vh; max-width:80vw; }
-  .vthumbs img { height:13vh; width:13vh; object-fit:cover; border-radius:12px; box-shadow:0 8px 20px rgba(0,0,0,.5); }
-  .winners { display:flex; justify-content:center; gap:3vw; flex-wrap:wrap; margin-top:3vh; }
-  .winners .slide img { height:min(52vh,40vw); width:auto; max-width:60vw; object-fit:contain; }
-  .winnote { background:#fffdf4; color:#222; border-radius:18px; padding:4vh 4vw; transform:rotate(-1.5deg); box-shadow:0 20px 50px rgba(0,0,0,.6);
-             font-size:clamp(26px,3.2vw,64px); font-weight:700; font-style:italic; line-height:1.25; max-width:70vw; }
-  .winnote b { display:block; font-style:normal; font-size:clamp(16px,1.6vw,30px); color:#777; margin-top:2vh; }
+  /* finale slideshow: a vote card winner gets a gold label, a haiku winner a paper note */
+  .slide [hidden] { display:none !important; }   /* a photo slide hides the haiku box and vice versa */
+  .slide .award { display:block; font-size:clamp(16px,1.6vw,28px); color:#b8860b; font-weight:800; }
+  .slide .slidehaiku { height:min(56vh,32vw); display:flex; align-items:center; justify-content:center; text-align:center;
+                       font-size:clamp(20px,2.4vw,44px); font-style:italic; font-weight:700; line-height:1.3; padding:0 2vw; }
   /* confetti: plain CSS pieces that fall and spin (no libraries) */
   #confetti { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:21; }
   #confetti i { position:absolute; top:-5vh; width:12px; height:22px; border-radius:3px; animation:fall linear infinite; }
@@ -155,7 +154,7 @@
   .bounce { transition:opacity .35s ease; }
   .bounce.waiting { opacity:0; }
 
-  /* small join QR in the corner, so late arrivals can still join during a vote */
+  /* small join QR in the corner (shown with some overlays) */
   #cornerjoin { position:fixed; left:2vw; bottom:2vw; z-index:30; display:none; background:#fff; color:#222; border-radius:16px; padding:10px; text-align:center; font-weight:800; font-size:clamp(12px,1vw,18px); }
   #cornerjoin img { width:clamp(110px,10vw,180px); display:block; }
   #cornerjoin.show { display:block; }
@@ -203,7 +202,7 @@
    TV page. Every 1.5 seconds it asks the server for everything
    (/api/tv) and redraws. On top of the normal scoreboard there are
    full-screen "moments": a spotlight on each new photo, haiku and
-   poll tally, the best-of vote, the midnight countdown and the finale.
+   poll tally, the midnight countdown and the finale (with the vote card winners).
    --------------------------------------------------------------- */
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -230,15 +229,22 @@ function syncPhotos(list) {
     addBouncer(p);
     if (!firstSync) queueSpotlight(p);   // don't replay old photos when the TV page first opens
   }
+  // Each photo's votes so far (they change all night, so update them every time).
+  for (const p of list) bouncers.get(p.id).el.querySelector('.cap em').textContent = voteLine(p);
   firstSync = false;
   for (let i = spotQueue.length - 1; i >= 0; i--)    // host hid it
     if (spotQueue[i].photo && !ids.has(spotQueue[i].photo.id)) spotQueue.splice(i, 1);
   $('#empty').style.display = list.length ? 'none' : 'flex';
 }
+/* "🏆 5 votes · leading" for a photo's caption, or nothing before anyone votes. */
+function voteLine(p) {
+  if (!p.votes) return '';
+  return `${p.leading ? '🏆' : '🗳️'} ${p.votes} vote${p.votes === 1 ? '' : 's'}${p.leading ? ' · leading' : ''}`;
+}
 function addBouncer(p) {
   const el = document.createElement('div');
   el.className = 'bounce pop';
-  el.innerHTML = `<img src="${esc(p.url)}" alt=""><div class="cap"><b>${esc(p.name)}</b><span>${esc(p.prompt)}</span></div>`;
+  el.innerHTML = `<img src="${esc(p.url)}" alt=""><div class="cap"><b>${esc(p.name)}</b><span>${esc(p.prompt)}</span><em></em></div>`;
   stage.appendChild(el);
   const W = stage.clientWidth, H = stage.clientHeight;
   const speed = 50 + Math.random() * 50, angle = Math.random() * Math.PI * 2;
@@ -297,7 +303,7 @@ function syncMoments(list) {
 }
 
 function playSpotlight() {
-  // Wait while a vote, countdown or finale is on screen; tick() calls us again.
+  // Wait while the countdown or finale is on screen; tick() calls us again.
   if (spotBusy || !spotQueue.length || $('#overlay').classList.contains('show')) return;
   if (Date.now() - spotEndedAt < SPOT_GAP_MS) return;
   const item = spotQueue.shift();
@@ -508,17 +514,24 @@ function statsLine(s) {
 function finaleHtml(d) {
   const thanks = d.finale_kind === 'thanks';
   const title = thanks ? '🎉 THANKS FOR PLAYING! 🎉' : '🎆 HAPPY NEW YEAR! 🎆';
-  const hasPhotos = d.finale_photos.length > 0;
+  const hasPhotos = d.finale_photos.length > 0 || d.best_of.length > 0;
   return `<div class="finale-wrap ${hasPhotos ? '' : 'nophotos'}">
       <div><h2>${title}</h2><div class="label">Final scores</div>
         <div class="podium">${podiumHtml(d.leaderboard)}</div>
         <p class="biglabel">${d.players} players · ${d.completed} tasks completed · ${d.photo_total} photos</p>
         ${statsLine(d.party_stats)}</div>
-      ${hasPhotos ? `<div class="slide"><img id="slideimg" alt=""><b id="slidename"></b></div>` : ''}
+      ${hasPhotos ? `<div class="slide"><span class="award" id="slideaward"></span><img id="slideimg" alt="">
+        <div class="slidehaiku" id="slidehaiku" hidden></div><b id="slidename"></b></div>` : ''}
     </div>`;
 }
 
-/* Finale slideshow: a new photo from the night every 4 seconds. */
+/* Finale slideshow, a new slide every 4 seconds: each vote card winner
+   ("🏆 Best selfie · 5 votes"), then the night's photos. */
+function finaleSlides(d) {
+  const votes = n => `${n} vote${n === 1 ? '' : 's'}`;
+  const winners = d.best_of.flatMap(w => w.winners.map(x => ({ ...x, award: `🏆 Best ${w.label} · ${votes(w.votes)}` })));
+  return [...winners, ...d.finale_photos];
+}
 let slidePhotos = [], slideIndex = 0;
 setInterval(() => {
   const img = $('#slideimg');
@@ -529,7 +542,11 @@ setInterval(() => {
 function showSlide() {
   const img = $('#slideimg'), p = slidePhotos[slideIndex];
   if (!img || !p) return;
-  img.src = p.url; $('#slidename').textContent = p.name;
+  img.hidden = !p.url; $('#slidehaiku').hidden = !p.lines;
+  if (p.url) img.src = p.url;
+  if (p.lines) $('#slidehaiku').innerHTML = p.lines.map(esc).join('<br>');
+  $('#slideaward').textContent = p.award || '';
+  $('#slidename').textContent = p.name;
 }
 
 /* Confetti on/off. The pieces are made once and then just animate. */
@@ -565,34 +582,12 @@ setInterval(() => {
 
 /* Pick what goes full screen, most important first. Returns a short "key" so we
    only redraw when it actually changes (redrawing restarts animations). */
-/* "Best of the night" vote. While open: a call to vote, how many have voted
-   (not who's ahead, so nobody just follows the crowd) and a peek at the photos.
-   Once the host closes it: the winner(s), big, with confetti. */
-function voteHtml(v) {
-  if (v.open) {
-    const peek = v.thumbs.length
-      ? `<div class="vthumbs">${v.thumbs.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>`
-      : `<p class="biglabel">${v.entries} haikus to choose from</p>`;
-    return `<h2>🗳️ Vote for the ${esc(v.label)} of the night!</h2>
-      <p class="biglabel">On your phone now · ${v.count} vote${v.count === 1 ? '' : 's'} so far</p>${peek}`;
-  }
-  const w = v.result.winners;
-  if (!w.length) return `<h2>🗳️ No votes this time</h2><p class="biglabel">Maybe next round!</p>`;
-  const tie = w.length > 1 ? ' (a tie!)' : '';
-  const votes = n => `${n} vote${n === 1 ? '' : 's'}`;
-  const shown = w.map(x => v.kind === 'photo'
-    ? `<div class="slide"><img src="${esc(x.url)}" alt=""><b>${esc(x.name)} · ${votes(x.votes)}</b></div>`
-    : `<div class="winnote">${(x.lines || []).map(esc).join('<br>')}<b>by ${esc(x.name)} · ${votes(x.votes)}</b></div>`).join('');
-  return `<h2>🏆 The ${esc(v.label)} of the night${tie}</h2><div class="winners">${shown}</div>`;
-}
-
 function chooseOverlay(d) {
   if (d.finale) return { key: 'finale' + d.finale_kind + JSON.stringify(d.leaderboard) + d.photo_total, html: finaleHtml(d), finale: true };
   const s = countdownSeconds();
   if (s != null && s <= 60 && s > -5) {
     return { key: 'countdown', html: `<div class="biglabel" style="font-size:clamp(24px,3vw,56px)">Midnight in</div><div class="countdown" id="cd">${Math.max(0, s)}</div>` };
   }
-  if (d.vote) { const html = voteHtml(d.vote); return { key: html, html, corner: d.vote.open, confetti: !d.vote.open }; }
   return { key: '', html: '' };
 }
 
@@ -753,9 +748,9 @@ async function tick() {
   if (o.key !== lastOverlay) {
     lastOverlay = o.key;
     overlay(o.html);
-    if (o.finale) { slidePhotos = d.finale_photos; slideIndex = 0; showSlide(); }
+    if (o.finale) { slidePhotos = finaleSlides(d); slideIndex = 0; showSlide(); }
   }
-  slidePhotos = d.finale_photos.length ? d.finale_photos : slidePhotos;
+  if (d.finale) slidePhotos = finaleSlides(d);
   confetti(!!o.finale || !!o.confetti);
   $('#cornerjoin').classList.toggle('show', !!o.corner);
   playSpotlight();   // in case one was waiting for an overlay to finish

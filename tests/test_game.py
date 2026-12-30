@@ -266,13 +266,15 @@ def test_whole_deck_gets_dealt(make_player):
 
 def test_player_sees_every_card_before_a_repeat(make_player):
     ann = make_player()
-    # "Who said it?" and "guess the average" cards need other guests' answers,
+    # "Who said it?", vote and "guess the average" cards need other guests' answers,
     # so a lone guest never gets them.
     deck = len(
         [
             c
             for c in game.load_cards()["cards"]
-            if c["type"] != "who_said_it" and c.get("grade") != "average_answer" and not c.get("paused")
+            if c["type"] not in ("who_said_it", "best_of")
+            and c.get("grade") != "average_answer"
+            and not c.get("paused")
         ]
     )
     seen = []
@@ -1167,7 +1169,7 @@ def test_old_moments_are_trimmed(make_player):
         assert len(game.state["tv_moments"]) == game.TV_MOMENTS_KEPT
 
 
-# ---------------------------------------------------------------- best-of vote
+# ---------------------------------------------------------------- photo and haiku helpers
 
 
 def photo_by(player):
@@ -1180,200 +1182,11 @@ def haiku_by(player, first_line):
     player.respond("haiku", answer=[first_line, "seven syllables go here", "and five to finish"])
 
 
-def start_vote(client, host, kind="photo"):
-    return client.post("/api/host/vote", json={"kind": kind}, headers=host)
-
-
-def test_vote_needs_two_entries_and_the_host(client, host, make_player):
-    ann = make_player("Ann")
-    photo_by(ann)
-    assert start_vote(client, host).get_json()["error"] == "Need at least two photos to vote on."
-    photo_by(make_player("Bob"))
-    assert client.post("/api/host/vote", json={"kind": "photo"}).status_code == 403
-    assert start_vote(client, host).get_json() == {"ok": True, "entries": 2}
-
-
-def test_photo_vote_from_start_to_winner(client, host, make_player):
-    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
-    photo_by(ann)
-    photo_by(bob)
-    start_vote(client, host)
-
-    ballot = cat.me()["vote"]
-    assert ballot["label"] == "best photo" and len(ballot["entries"]) == 2 and ballot["voted"] is None
-    ann_key = next(e["key"] for e in ballot["entries"] if e["name"] == "Ann")
-    bob_key = next(e["key"] for e in ballot["entries"] if e["name"] == "Bob")
-
-    # Can't vote for your own; can change your vote while it's open.
-    r = ann.client.post("/api/vote", json={"pid": ann.pid, "key": ann_key})
-    assert r.status_code == 400 and "your own" in r.get_json()["error"]
-    assert [e["mine"] for e in ann.me()["vote"]["entries"] if e["key"] == ann_key] == [True]
-    for voter, key in [(ann, bob_key), (bob, ann_key), (cat, ann_key), (cat, bob_key), (cat, ann_key)]:
-        assert voter.client.post("/api/vote", json={"pid": voter.pid, "key": key}).status_code == 200
-    assert cat.me()["vote"]["voted"] == ann_key
-
-    tv = client.get("/api/tv").get_json()["vote"]
-    assert tv["open"] and tv["count"] == 3 and "result" not in tv  # no running tally on the TV
-
-    points_before = ann.points
-    r = client.post("/api/host/vote/close", headers=host).get_json()
-    assert r["result"]["winners"] == [{"name": "Ann", "url": r["result"]["winners"][0]["url"], "votes": 2}]
-    assert ann.points == points_before + 1  # winning the vote is worth one task
-    assert client.get("/api/tv").get_json()["vote"]["result"]["total"] == 3
-    assert cat.me()["vote"] is None  # ballot gone from phones
-    assert cat.client.post("/api/vote", json={"pid": cat.pid, "key": ann_key}).status_code == 400
-
-
-def test_haiku_vote_hides_names_on_phones_and_reveals_the_winner(client, host, make_player):
-    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
-    haiku_by(ann, "Cold breath on the porch")
-    haiku_by(bob, "Snow on the dog's nose")
-    start_vote(client, host, kind="haiku")
-    ballot = cat.me()["vote"]
-    assert all("name" not in e for e in ballot["entries"])
-    key = next(e["key"] for e in ballot["entries"] if e["lines"][0] == "Snow on the dog's nose")
-    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
-    (winner,) = client.post("/api/host/vote/close", headers=host).get_json()["result"]["winners"]
-    assert winner["name"] == "Bob" and winner["lines"][0] == "Snow on the dog's nose"
-
-
-def test_tied_vote_pays_everyone_tied(client, host, make_player):
-    ann, bob, cat, dee = (make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"])
-    photo_by(ann)
-    photo_by(bob)
-    start_vote(client, host)
-    keys = {e["name"]: e["key"] for e in cat.me()["vote"]["entries"]}
-    cat.client.post("/api/vote", json={"pid": cat.pid, "key": keys["Ann"]})
-    dee.client.post("/api/vote", json={"pid": dee.pid, "key": keys["Bob"]})
-    before = (ann.points, bob.points)
-    winners = client.post("/api/host/vote/close", headers=host).get_json()["result"]["winners"]
-    assert sorted(w["name"] for w in winners) == ["Ann", "Bob"]
-    assert (ann.points, bob.points) == (before[0] + 1, before[1] + 1)
-
-
-def test_vote_with_no_votes_has_no_winner(client, host, make_player):
-    photo_by(make_player("Ann"))
-    photo_by(make_player("Bob"))
-    start_vote(client, host)
-    assert client.post("/api/host/vote/close", headers=host).get_json()["result"] == {
-        "winners": [],
-        "total": 0,
-    }
-
-
-def test_vote_leaves_the_tv_after_a_while_or_when_cleared(client, host, make_player, monkeypatch):
-    photo_by(make_player("Ann"))
-    photo_by(make_player("Bob"))
-    start_vote(client, host)
-    client.post("/api/host/vote/close", headers=host)
-    assert client.get("/api/tv").get_json()["vote"] is not None
-    real = game.time.time
-    monkeypatch.setattr(game.time, "time", lambda: real() + game.VOTE_RESULTS_SECONDS + 1)
-    assert client.get("/api/tv").get_json()["vote"] is None
-    monkeypatch.undo()
-    client.post("/api/host/vote/clear", headers=host)
-    with game.lock:
-        assert game.state["vote"] is None and len(game.state["vote_log"]) == 1
-
-
-def test_removed_players_entries_and_votes_leave_the_vote(client, host, make_player):
-    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
-    photo_by(ann)
-    photo_by(bob)
-    photo_by(cat)
-    start_vote(client, host)
-    keys = {e["name"]: e["key"] for e in ann.me()["vote"]["entries"]}
-    ann.client.post("/api/vote", json={"pid": ann.pid, "key": keys["Bob"]})
-    cat.client.post("/api/vote", json={"pid": cat.pid, "key": keys["Ann"]})
-    client.post("/api/host/player/remove", json={"pid": ann.pid}, headers=host)
-    with game.lock:
-        vote = game.state["vote"]
-        assert [e["name"] for e in vote["entries"]] == ["Bob", "Cat"]
-        assert vote["votes"] == {}  # Ann's vote and the vote for Ann are both gone
-
-
-# ---------------------------------------------------------------- automatic vote before midnight
+# ---------------------------------------------------------------- the clock
 
 
 def at_minutes_to_midnight(monkeypatch, minutes):
     monkeypatch.setattr(game, "hours_to_midnight", lambda: minutes / 60)
-
-
-def test_vote_starts_by_itself_30_minutes_before_midnight_and_closes_10_later(
-    client, make_player, monkeypatch
-):
-    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
-    photo_by(ann)
-    photo_by(bob)
-    at_minutes_to_midnight(monkeypatch, 31)
-    assert client.get("/api/tv").get_json()["vote"] is None  # not yet
-
-    at_minutes_to_midnight(monkeypatch, 30)
-    tv = client.get("/api/tv").get_json()["vote"]
-    assert tv["open"] and tv["kind"] == "photo"
-    key = next(e["key"] for e in cat.me()["vote"]["entries"] if e["name"] == "Bob")
-    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
-
-    at_minutes_to_midnight(monkeypatch, 25)
-    assert client.get("/api/tv").get_json()["vote"]["open"]  # still voting
-    before = bob.points
-    at_minutes_to_midnight(monkeypatch, 20)
-    tv = client.get("/api/tv").get_json()["vote"]
-    assert not tv["open"] and tv["result"]["winners"][0]["name"] == "Bob"
-    assert bob.points == before + 1
-
-    at_minutes_to_midnight(monkeypatch, 19)  # never starts a second time
-    client.get("/api/tv")
-    with game.lock:
-        assert game.state["vote_log"] == [] and not game.state["vote"]["open"]
-
-
-def test_auto_vote_uses_haikus_when_there_are_not_two_photos(client, make_player, monkeypatch):
-    ann, bob = make_player("Ann"), make_player("Bob")
-    haiku_by(ann, "Cold breath on the porch")
-    haiku_by(bob, "Snow on the dog's nose")
-    at_minutes_to_midnight(monkeypatch, 29)
-    assert client.get("/api/tv").get_json()["vote"]["kind"] == "haiku"
-
-
-def test_auto_vote_is_skipped_when_there_is_nothing_to_vote_on(client, make_player, monkeypatch):
-    make_player("Ann")
-    at_minutes_to_midnight(monkeypatch, 29)
-    assert client.get("/api/tv").get_json()["vote"] is None
-    with game.lock:
-        assert game.state["auto_vote_done"]  # doesn't keep trying every second
-
-
-def test_auto_vote_leaves_the_hosts_own_vote_alone(client, host, make_player, monkeypatch):
-    photo_by(make_player("Ann"))
-    photo_by(make_player("Bob"))
-    start_vote(client, host)
-    with game.lock:
-        host_vote_id = game.state["vote"]["id"]
-    at_minutes_to_midnight(monkeypatch, 30)
-    client.get("/api/tv")
-    at_minutes_to_midnight(monkeypatch, 15)
-    client.get("/api/tv")
-    with game.lock:
-        assert (
-            game.state["vote"]["id"] == host_vote_id and game.state["vote"]["open"]
-        )  # host closes their own
-
-
-def test_auto_vote_is_not_started_late(client, make_player, monkeypatch):
-    photo_by(make_player("Ann"))
-    photo_by(make_player("Bob"))
-    at_minutes_to_midnight(monkeypatch, 12)  # server was down at 11:30
-    assert client.get("/api/tv").get_json()["vote"] is None
-
-
-def test_auto_vote_can_be_turned_off(client, make_player, monkeypatch):
-    photo_by(make_player("Ann"))
-    photo_by(make_player("Bob"))
-    real = game.settings
-    monkeypatch.setattr(game, "settings", lambda: {**real(), "auto_vote_minutes": 0})
-    at_minutes_to_midnight(monkeypatch, 30)
-    assert client.get("/api/tv").get_json()["vote"] is None
 
 
 # ---------------------------------------------------------------- party pulse and problem counts
@@ -1841,21 +1654,6 @@ def test_host_page_lists_the_poll_cards_answered(client, host, make_player):
     ]
 
 
-def test_winning_the_vote_is_worth_one_task_with_flat_points(flat, client, host, make_player):
-    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
-    photo_by(ann)
-    photo_by(bob)
-    start_vote(client, host)
-    assert cat.me()["vote"]["bonus"] == 1  # the ballot says "+1"
-    key = next(e["key"] for e in cat.me()["vote"]["entries"] if e["name"] == "Ann")
-    cat.client.post("/api/vote", json={"pid": cat.pid, "key": key})
-    before = ann.points
-    client.post("/api/host/vote/close", headers=host)
-    assert ann.points == before + 1
-    feed = client.get("/api/tv").get_json()["feed"]
-    assert feed[0]["result"] == "bonus" and feed[0]["prompt"].startswith("🏆 Won the vote")
-
-
 def test_past_games_with_host_polls_still_show_them(client, make_player, host):
     """Games from before poll cards had host polls (a current poll and a log)."""
     ann = make_player("Ann")
@@ -2087,3 +1885,118 @@ def test_plain_cards_say_whether_the_answer_goes_on_the_tv(make_player):
     assert r["on_tv"] is True and "result" not in r  # a pop-up, not a result screen
     ann.give("get_drink")
     assert ann.respond("get_drink").get_json()["on_tv"] is False
+
+
+# ---------------------------------------------------------------- vote cards (best selfie, best haiku...)
+
+
+def selfies_by(*players):
+    for player in players:
+        player.give("selfie")
+        player.upload("selfie")
+
+
+def vote_for(voter, card_id, url):
+    """Vote for one photo: deal the vote card until it's among the 4 shown, then tap it."""
+    for _ in range(50):
+        deal_only(voter, card_id)
+        urls = [e["url"] for e in voter.me()["card"]["entries"]]
+        if url in urls:
+            return voter.respond(card_id, answer=str(urls.index(url)))
+    raise AssertionError("never shown")
+
+
+def test_a_vote_card_waits_for_four_entries_that_are_not_yours(make_player):
+    ann, *others = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve"]]
+    selfies_by(ann, *others[:3])  # Ann's own selfie doesn't count for her
+    assert deal_only(ann, "vote_selfie") != "vote_selfie"
+    selfies_by(others[3])
+    assert deal_only(ann, "vote_selfie") == "vote_selfie"
+    card = ann.me()["card"]
+    assert card["type"] == "best_of" and len(card["entries"]) == 4
+    assert all(set(e) == {"url"} for e in card["entries"])  # no names, no keys
+    own = next(ph for ph in game.state["photos"] if ph["pid"] == ann.pid)
+    assert all(e["url"] != "/photos/" + own["file"] for e in card["entries"])
+
+
+def test_voting_counts_and_shows_on_the_tv(client, make_player):
+    players = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve"]]
+    selfies_by(*players[1:])
+    ann = players[0]
+    deal_only(ann, "vote_selfie")
+    pick = ann.me()["card"]["entries"][2]["url"]
+    r = ann.respond("vote_selfie", answer="2").get_json()
+    assert r["points_earned"] == 1
+    assert (r["result"]["cat"], r["result"]["headline"]) == ("Best selfie", "Vote counted! 🗳️")
+    assert r["result"]["main"] == "That one has 1 vote so far."
+    photos = {p["url"]: p for p in client.get("/api/tv").get_json()["photos"]}
+    assert (photos[pick]["votes"], photos[pick]["leading"]) == (1, True)
+    assert sum(p["votes"] for p in photos.values()) == 1
+
+
+def test_a_vote_card_refuses_a_made_up_pick(make_player):
+    players = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve"]]
+    selfies_by(*players[1:])
+    deal_only(players[0], "vote_selfie")
+    r = players[0].respond("vote_selfie", answer="9")
+    assert r.status_code == 400 and r.get_json()["error"] == "Tap the one you like best."
+
+
+def test_haiku_vote_cards_show_the_lines(make_player):
+    ann, *poets = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve"]]
+    for i, poet in enumerate(poets):
+        haiku_by(poet, f"first line number {i}")
+    deal_only(ann, "vote_haiku")
+    entries = ann.me()["card"]["entries"]
+    assert len(entries) == 4 and all(len(e["lines"]) == 3 and "url" not in e for e in entries)
+
+
+def test_the_finale_shows_each_winner_and_gives_them_a_point(client, host, make_player):
+    ann, bob, cat, dee, eve, fay = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve", "Fay"]]
+    selfies_by(bob, cat, dee, eve, fay)  # Cat sees 4 that aren't hers
+    bobs = next(ph for ph in game.state["photos"] if ph["pid"] == bob.pid)
+    for voter in (ann, cat):
+        vote_for(voter, "vote_selfie", "/photos/" + bobs["file"])
+    before = bob.points
+    client.post("/api/host/finale", json={"on": True, "kind": "thanks"}, headers=host)
+    d = client.get("/api/tv").get_json()
+    assert d["best_of"] == [
+        {"label": "selfie", "votes": 2, "winners": [{"name": "Bob", "url": "/photos/" + bobs["file"]}]}
+    ]
+    assert bob.points == before + 1
+    client.post("/api/host/finale", json={"on": False}, headers=host)
+    client.post("/api/host/finale", json={"on": True, "kind": "thanks"}, headers=host)
+    assert bob.points == before + 1  # only once
+
+
+def test_removed_guests_leave_the_vote_cards(client, host, make_player):
+    ann, bob, cat, dee, eve = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve"]]
+    selfies_by(bob, cat, dee, eve)
+    client.post("/api/host/player/remove", json={"pid": eve.pid}, headers=host)
+    assert deal_only(ann, "vote_selfie") != "vote_selfie"  # only 3 entries left
+
+
+def test_host_sees_each_vote_card(client, host, make_player):
+    selfies_by(*[make_player(n) for n in ["Bob", "Cat"]])
+    rows = {b["label"]: b for b in client.get("/api/host/data", headers=host).get_json()["best_of"]}
+    assert rows["selfie"] == {
+        "label": "selfie",
+        "entries": 2,
+        "votes": 0,
+        "leader": None,
+        "leader_votes": 0,
+        "min": 4,
+    }
+    assert set(rows) == {
+        "selfie",
+        "photo of Bobby or Kaitlin",
+        "chaotic camera roll photo",
+        "crowd shot",
+        "drawing",
+        "haiku",
+    }
+
+
+def test_old_vote_endpoints_are_gone(client, host):
+    assert client.post("/api/vote", json={}).status_code == 404
+    assert client.post("/api/host/vote", json={"kind": "photo"}, headers=host).status_code == 404

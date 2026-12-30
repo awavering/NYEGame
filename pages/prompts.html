@@ -61,7 +61,7 @@ const TYPES = {
   timer: 'Timer', gforce: 'G-force',
   who_said_it: 'Who said it?', haiku: 'Haiku (5-7-5)', compass: 'Compass: point at a place',
   tilt_carry: 'Tilt: carry without spilling', face_down: 'Face down timer', stop_clock: 'Stop the clock',
-  poll: 'Poll', trivia: 'Trivia',
+  poll: 'Poll', trivia: 'Trivia', best_of: 'Vote card',
 };
 const CAMERAS = { user: 'selfie camera', environment: 'back camera', library: 'camera roll' };
 // With flat points, a close guess is a TV shout-out instead of +2.
@@ -104,6 +104,7 @@ function cardHtml(c) {
   if (c.fact) details.push(`<span>fact: ${esc(c.fact)}</span>`);
   if (c.quiz) details.push(`<span>Who said it? asks: <b>${esc(c.quiz)}</b></span>`);
   if (c.tv_line) details.push(`<span>TV says: <b>${esc(c.tv_line)}</b></span>`);
+  if (c.type === 'best_of') details.push(`<span>votes on <b>${esc(c.of)}</b> entries · dealt at ${esc(c.min_entries || 4)}+ · shown as "Best ${esc(c.label)}"</span>`);
   if (c.type === 'who_said_it') details.push(`<span>quotes answers to <b>${esc((c.from || []).join(', '))}</b></span>`);
   if (c.grade) {
     const [what, close] = GRADES[c.grade] || [c.grade, ''];

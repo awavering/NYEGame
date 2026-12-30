@@ -12,7 +12,7 @@
   section { background:#1f1b36; border-radius:16px; padding:16px; margin:14px 0; }
   button { font-size:15px; border:none; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer; background:#ffcc33; color:#222; margin:3px; }
   button.dim { background:#3a3562; color:#f4f1ff; } button.red { background:#ff6b81; color:#2a0710; }
-  button:disabled { opacity:.35; cursor:default; }   /* e.g. Close vote when no vote is running */
+  button:disabled { opacity:.35; cursor:default; }
   input, select { font-size:15px; padding:8px; border-radius:8px; border:1px solid #3a3562; background:#14112a; color:#f4f1ff; margin:3px; }
   .row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
   .photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; }
@@ -55,18 +55,9 @@
 </section>
 
 <section>
-  <h2>Vote: best of the night</h2>
-  <div class="row">
-    <button id="votephoto">Vote: best photo</button>
-    <button id="votehaiku">Vote: best haiku</button>
-  </div>
-  <div class="row">
-    <span class="dim-t" id="votestate">No vote running</span>
-    <button id="voteclose">Close vote &amp; show winner</button>
-    <button class="dim" id="voteclear">Clear from TV</button>
-  </div>
-  <div class="row"><span class="dim-t" id="autovote"></span></div>
-  <div class="row"><span class="dim-t">Phones get a ballot (no voting for yourself); the TV shows how many have voted, then the winner with confetti. The winner gets +1.</span></div>
+  <h2>Vote cards</h2>
+  <p class="dim-t">Each category's vote card is dealt once it has 4 entries (not the guest's own). Votes add up all night; the finale shows each winner and gives them +1.</p>
+  <table id="bestof"></table>
 </section>
 
 <section>
@@ -145,17 +136,10 @@ async function load() {
 
   $('#joining').checked = d.joining_open;
   drawPulse(d.pulse);
-  const a = d.auto_vote;
-  $('#autovote').textContent = !a.minutes ? 'Automatic vote is off (auto_vote_minutes in cards.json).'
-    : a.done ? 'The automatic vote has already happened tonight.'
-    : `Starts by itself ${a.minutes} min before midnight (best photo, or best haiku if there aren't two photos) and closes ${a.open_minutes} min later. It won't interrupt a vote you're running.`;
-  const v = d.vote;
-  // Close and Clear only do something while there's a vote.
-  $('#voteclose').disabled = !(v && v.open);
-  $('#voteclear').disabled = !v;
-  $('#votestate').textContent = !v ? 'No vote running'
-    : v.open ? `OPEN: best ${v.kind} · ${v.count} vote${v.count === 1 ? '' : 's'} · ${v.entries} to choose from`
-    : `Closed: ${v.result.winners.length ? v.result.winners.map(w => w.name + ' (' + w.votes + ')').join(', ') + ' won' : 'no votes'}`;
+  // Vote cards: entries so far (and how many it takes), votes, who's leading.
+  $('#bestof').innerHTML = d.best_of.map(b => `<tr><td><b>Best ${esc(b.label)}</b></td>
+      <td class="dim-t">${b.entries < b.min ? `${b.entries} of ${b.min} entries needed` : `${b.entries} entries · ${b.votes} vote${b.votes === 1 ? '' : 's'}`}</td>
+      <td>${b.leader ? `🏆 ${esc(b.leader)} (${b.leader_votes})` : '<span class="dim-t">no votes yet</span>'}</td></tr>`).join('');
   // Red banner if the server had trouble with the save file (see save() in app.py).
   $('#saveproblem').hidden = !d.save_problem;
   $('#saveproblem').textContent = d.save_problem ? '⚠️ ' + d.save_problem : '';
@@ -178,7 +162,7 @@ function untilMidnight(min) {
 
 /* Party pulse: is the party busy or flagging, and is anything going wrong?
    The trend is six bars, one per 10 minutes over the last hour (hover a bar
-   for its number); a dip is a good moment for a vote. */
+   for its number). */
 function drawPulse(p) {
   $('#plast').textContent = p.last_10;
   const max = Math.max(1, ...p.trend);
@@ -200,10 +184,6 @@ function drawPulse(p) {
   $('#pproblems').textContent = probs.length ? 'Problems so far: ' + probs.join(' · ') + '. Per-card reasons are on the All prompts page.' : '';
 }
 
-$('#votephoto').onclick = () => call('/api/host/vote', { kind: 'photo' });
-$('#votehaiku').onclick = () => call('/api/host/vote', { kind: 'haiku' });
-$('#voteclose').onclick = () => call('/api/host/vote/close');
-$('#voteclear').onclick = () => call('/api/host/vote/clear');
 $('#joining').onchange = () => call('/api/host/joining', { open: $('#joining').checked });
 // Both finales hide everyone's cards, so ask first (easy to tap by accident).
 // "Thanks" shows the same final scores and photos, with a thank-you instead of Happy New Year.

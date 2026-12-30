@@ -86,8 +86,10 @@ def play_card(base, pid, name, card, decline_rate, can_skip=True):
         answer = str(random.randint(5, 300))
     elif ctype == "gforce":
         answer = f"{random.uniform(1.0, 6.0):.2f}"
-    elif ctype == "poll":
+    elif ctype in ("poll", "trivia"):
         answer = random.choice(card["options"])
+    elif ctype == "best_of":
+        answer = str(random.randrange(len(card["entries"])))
     return call(base, "/api/card/respond", {"pid": pid, "card_id": cid, "action": "done", "answer": answer})
 
 
