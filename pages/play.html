@@ -142,7 +142,7 @@ async function showJoin() {
     <div class="card">
       <div class="cat">Welcome</div>
       <h1>${esc(cfg.party_name || 'Party Game')}</h1>
-      <p class="hint">Your phone gives you little tasks. Do as many as you like: your tasks and photos show up on the TV.</p>
+      <p class="hint">Your phone will give you small tasks to do around the party. Do as many as you like. Your photos and answers will be shown on the TV.</p>
       <form id="joinform">
         <input type="text" id="name" maxlength="20" placeholder="Your name" autocomplete="off" enterkeyhint="go">
         <button class="big" id="join">Let's go</button>
@@ -193,7 +193,7 @@ function drawSkip() {
   if (!b) return;
   const left = Math.ceil(skipReadyAt - Date.now() / 1000);
   b.disabled = left > 0;
-  b.textContent = left > 0 ? `Give it a try! Skip in ${left}s` : 'Skip this one';
+  b.textContent = left > 0 ? `You can skip again in ${left}s` : 'Skip this one';
 }
 setInterval(drawSkip, 500);
 
@@ -222,7 +222,7 @@ function drawModal() {
     html = `<div class="modal"><div class="card"><div class="emoji">${thanks ? '🎉' : '🎆'}</div>
       <h1>${thanks ? 'Thanks for playing!' : 'Happy New Year!'}</h1>
       <p class="hint">You finished with</p><div class="big-num">${me.points}</div>
-      <p class="hint">${me.flat_points ? 'tasks done' : 'points'}, in ${place} place. Look at the big screen!</p></div></div>`;
+      <p class="hint">${me.flat_points ? 'tasks done' : 'points'}, in ${place} place. Check the TV for the final scores.</p></div></div>`;
   } else if (pollResult) {
     // Straight after answering a poll card: how everyone has voted so far.
     const r = pollResult;
@@ -233,7 +233,7 @@ function drawModal() {
     key = 'pollres' + r.question + r.total;
     html = `<div class="modal"><div class="card"><div class="cat">Poll · so far</div>
       <h2>${esc(r.question)}</h2><div class="pbars">${bars}</div>
-      <p class="small">${r.total} vote${r.total === 1 ? '' : 's'} so far. The results go on the TV every few votes.</p>
+      <p class="small">${r.total} vote${r.total === 1 ? '' : 's'} so far. Results will be shown on the TV.</p>
       <button class="big" id="pnext">Next task</button></div></div>`;
   } else if (me.vote && dismissedVote !== me.vote.id) {
     // Best-of vote. The key includes their pick, so it redraws when they change it.
@@ -247,9 +247,9 @@ function drawModal() {
       return `<button data-key="${esc(e.key)}" class="${e.key === v.voted ? 'picked' : ''}" ${e.mine ? 'disabled' : ''}
         aria-pressed="${e.key === v.voted}">${inside}<span class="tag">${tag}</span></button>`;
     }).join('');
-    html = `<div class="modal"><div class="card"><div class="cat">Vote · the winner goes on the TV (+${v.bonus})</div>
+    html = `<div class="modal"><div class="card"><div class="cat">Vote · the winner gets +${v.bonus}</div>
       <h2>Tap the ${esc(v.label)} of the night</h2>
-      <p class="small">${v.voted ? 'Vote counted. You can change it until the host closes the vote.' : 'One vote each. Not your own!'}</p>
+      <p class="small">${v.voted ? 'Vote counted. You can change it until the host closes the vote.' : 'One vote each. You can\'t vote for your own.'}</p>
       <div class="ballot ${v.kind === 'haiku' ? 'haikus' : ''}">${items}</div>
       <div class="msg" id="vmsg" role="alert"></div><button class="skip" id="vskip">${v.voted ? 'Done' : 'Not now'}</button></div></div>`;
   }
@@ -313,7 +313,7 @@ async function respond(action, answer, extra = {}) {
 }
 function afterAnswer(r, action) {
   if (r.error) { setMsg(r.error); return; }
-  if (action === 'decline') toast('Skipped. Here is a new one!');
+  if (action === 'decline') toast('Skipped. Here\'s a new task.');
   else if (me.flat_points) toast(r.note || 'Done! ✅');   // every task is 1, so no "+1" to show
   else toast(r.note ? r.note + (r.points_earned ? '  +' + r.points_earned : '') : '+' + r.points_earned + ' points!');
   refresh();
@@ -353,7 +353,7 @@ function cardText(c, body) {
     const prev = $('#ans').oninput;
     const showTag = () => {
       const tag = toHashtag($('#ans').value);
-      $('#tagpreview').textContent = tag.length > 1 ? 'Shows up as ' + tag : '';
+      $('#tagpreview').textContent = tag.length > 1 ? 'Will be shown as ' + tag : '';
     };
     $('#ans').oninput = () => { if (prev) prev(); showTag(); };
   }
@@ -398,7 +398,7 @@ async function askOrientation() {
   if (typeof DeviceOrientationEvent === 'undefined') { setMsg("This phone can't sense tilt. You can skip this one."); return false; }
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
     const p = await DeviceOrientationEvent.requestPermission().catch(() => 'denied');
-    if (p !== 'granted') { setMsg('Motion access was not allowed. You can skip this one.'); return false; }
+    if (p !== 'granted') { setMsg('Motion access is turned off. You can skip this one.'); return false; }
   }
   return true;
 }
@@ -514,7 +514,7 @@ function cardFaceDown(c, body) {
     } else if (downSince != null) {
       downSince = null;
       $('#fstat').textContent = c.seconds + 's';
-      $('#fhint').textContent = 'You picked it up! Put it face down again to start over.';
+      $('#fhint').textContent = 'You picked it up. Put it face down again to start over.';
     }
   };
   const finish = async () => {
@@ -677,7 +677,7 @@ function cardHaiku(c, body) {
     if (off.length && warnedFor !== key) {
       warnedFor = key;
       const which = off.map(x => `line ${x.line} looks like ${x.n} (aim for ${x.target})`).join(', ');
-      setMsg(`Check the 5-7-5: ${which}. Our counter is only a guess, so tap Submit again to send it as it is.`);
+      setMsg(`Check the 5-7-5: ${which}. The syllable count is only a guess, so tap Submit again to send it anyway.`);
       return;
     }
     return respond('done', l);
@@ -813,7 +813,7 @@ function cardGforce(c, body) {
     if (typeof DeviceMotionEvent === 'undefined') return setMsg('No motion sensor here. You can skip this one.');
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
       const p = await DeviceMotionEvent.requestPermission().catch(() => 'denied');
-      if (p !== 'granted') return setMsg('Motion access was not allowed.');
+      if (p !== 'granted') return setMsg('Motion access is turned off. You can skip this one.');
     }
     let max = 0, got = false;
     const onMotion = (e) => {
@@ -848,7 +848,7 @@ async function cardLight(c, body) {
     <div class="big-num" id="lum">--</div><button class="big" id="snap">Snap the brightest spot</button>`;
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-  } catch (e) { body.innerHTML = `<p class="hint">Camera was blocked. You can skip this one.</p>`; return; }
+  } catch (e) { body.innerHTML = `<p class="hint">Camera access is turned off. You can skip this one.</p>`; return; }
   const v = $('#cam'); v.srcObject = camStream;
   const probe = document.createElement('canvas'); probe.width = 32; probe.height = 24;
   const pctx = probe.getContext('2d', { willReadFrequently: true });

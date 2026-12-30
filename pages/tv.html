@@ -321,12 +321,12 @@ function showMoment(m) {
   el.className = '';
   if (m.kind === 'haiku') {
     el.innerHTML = `<div class="label">🌸 A new haiku</div>
-      <div class="note haiku">${(m.lines || []).map(esc).join('<br>')}<span class="by">— a mystery poet at this party</span></div>`;
+      <div class="note haiku">${(m.lines || []).map(esc).join('<br>')}<span class="by">— by someone at the party</span></div>`;
   } else if (m.kind === 'poll') {
     // A poll card's results so far: one bar per answer (no names).
     el.innerHTML = `<div class="label">📊 Party poll</div>
       <div class="note poll"><h3>${esc(m.question)}</h3>${pollBars(m.bars)}
-      <span class="by">${m.total} votes so far · answer it when it comes up on your phone</span></div>`;
+      <span class="by">${m.total} votes so far</span></div>`;
   } else {
     el.innerHTML = `<div class="note">${esc(m.text)}</div>`;
   }

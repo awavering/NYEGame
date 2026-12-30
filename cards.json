@@ -33,20 +33,20 @@
     { "id": "crispy", "category": "Crispy", "type": "text", "points": 1, "mascot_caption": true,
       "image": "dog.png",
       "prompt": "Give Crispy something to say",
-      "hint": "She'll say it on the big screen for 3 minutes (or until someone else gives her a new line).",
+      "hint": "She'll say it on the TV for 3 minutes, or until someone gives her a new line.",
       "placeholder": "Woof?" },
 
     { "id": "intro", "category": "Social", "type": "text", "points": 1, "starter": true,
       "prompt": "Meet someone new and find one thing you have in common (besides this party). What is it?",
       "placeholder": "What you have in common",
-      "tv_line": "🤝 {name} found common ground with someone new: {answer}" },
+      "tv_line": "🤝 {name} met someone new. They have this in common: {answer}" },
 
     { "id": "bobby_kaitlin", "category": "Photos", "type": "photo", "camera": "environment", "points": 2,
       "prompt": "Take a photo of Bobby or Kaitlin" },
 
     { "id": "camera_roll", "category": "Photos", "type": "photo", "camera": "library", "points": 1,
       "prompt": "Share the most chaotic photo in your camera roll from 2026",
-      "hint": "Family-friendly, please. It goes on the big screen." },
+      "hint": "Keep it family-friendly. It will be shown on the TV." },
 
     { "id": "crowd", "category": "Photos", "type": "photo", "camera": "environment", "points": 2,
       "prompt": "Take a photo of everyone watching the scoreboard right now" },
@@ -57,10 +57,10 @@
       "placeholder": "Their favorite color" },
 
     { "id": "talent", "category": "Social", "type": "text", "points": 2,
-      "prompt": "Find someone with a hidden talent and get them to show you. What is it?",
+      "prompt": "Find someone with an unusual talent and get them to show you. What is it?",
       "max_words": 8,
       "placeholder": "Their talent, in a few words",
-      "tv_line": "🤹 {name} witnessed a hidden talent: {answer}" },
+      "tv_line": "🤹 {name} found someone with an unusual talent: {answer}" },
 
     { "id": "best_2026", "category": "Social", "type": "text", "points": 1,
       "prompt": "Get someone's best memory of 2026 in exactly five words",
@@ -75,14 +75,14 @@
 
     { "id": "resolution_2027", "category": "Social", "type": "text", "points": 1,
       "prompt": "Find out someone's 2027 resolution and turn it into a hashtag",
-      "hint": "Type it normally, like \"finally learn guitar\". The hashtag happens by itself.",
+      "hint": "Type it normally, like \"finally learn guitar\". It will be turned into a hashtag for you.",
       "hashtag": true, "max_words": 8,
       "placeholder": "finally learn guitar",
       "weights": { "early": 0.5, "mid": 1, "late": 2 },
-      "tv_line": "🎯 2027 resolution, spotted by {name}: {answer}" },
+      "tv_line": "🎯 {name} heard this 2027 resolution: {answer}" },
 
     { "id": "my_talent", "category": "About you", "type": "text", "points": 1,
-      "prompt": "What's your weirdest hidden talent?",
+      "prompt": "What's your most unusual talent?",
       "hint": "Your answer might show up later in a \"Who said it?\" quiz.",
       "max_words": 8,
       "placeholder": "Your talent, in a few words" },
@@ -101,7 +101,7 @@
 
     { "id": "haiku", "category": "Creative", "type": "haiku", "points": 3,
       "prompt": "Write a haiku about 2026, New Year's Eve, or 2027",
-      "hint": "Look back on a moment from 2026, catch one from tonight, or imagine one in 2027." },
+      "hint": "Write about something from 2026, something from tonight, or something you want in 2027." },
 
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
       "from": ["crispy", "my_talent", "my_2026", "my_resolution", "haiku"],
@@ -152,13 +152,13 @@
 
     { "id": "draw", "category": "Creative", "type": "draw", "points": 3, "starter": true,
       "prompt": "Draw {thing} and upload it",
-      "hint": "Use your finger. Masterpieces only." },
+      "hint": "Draw with your finger." },
 
     { "id": "no_phone", "category": "Challenge", "type": "timer", "minutes": 5, "points": 3,
       "prompt": "Give someone else your phone to hold for five minutes",
       "hint": "Press Start, hand your phone over, and get it back after five minutes to press Done.",
       "weights": { "early": 1, "mid": 0.5, "late": 0 },
-      "tv_line": "📵 {name} trusted someone else with their phone for five minutes!" },
+      "tv_line": "📵 {name} gave their phone to someone else for five minutes!" },
 
     { "id": "venmo_albert", "category": "Challenge", "type": "confirm", "points": 1, "once": true,
       "prompt": "Send Albert $1 ({albert_handle}). Press Done once it's sent.",
@@ -189,7 +189,7 @@
     { "id": "stop_clock", "category": "Challenge", "type": "stop_clock", "points": 1,
       "target_seconds": 10, "hide_after": 3,
       "prompt": "Stop the clock at exactly 10.00 seconds",
-      "hint": "The clock disappears after 3 seconds, so count in your head. Get within 0.1 seconds for a shout-out on the TV.",
+      "hint": "The clock disappears after 3 seconds, so count in your head. Get within 0.1 seconds and you'll be shown on the TV.",
       "tv_line": "⏱️ {name} stopped the clock at {answer} seconds" },
 
     { "id": "t_midnight", "category": "Trivia", "type": "number", "points": 1, "grade": "minutes_to_midnight",
@@ -206,48 +206,48 @@
     { "id": "avg_age", "category": "Trivia", "type": "number", "points": 1, "once": true,
       "grade": "average_answer", "of": "age", "min_answers": 10,
       "prompt": "Guess the average age of everyone at the party",
-      "hint": "Get within 2 years for a shout-out on the TV.",
+      "hint": "Get within 2 years and you'll be shown on the TV.",
       "placeholder": "Age" },
 
     { "id": "poll_2026", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "2026 was a…",
       "options": ["Banger", "Fine, I guess", "Plot twist", "Please let it end"],
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
     { "id": "poll_2027_energy", "category": "Poll", "type": "poll", "points": 1,
-      "prompt": "Your 2027 energy:",
+      "prompt": "What's your 2027 energy?",
       "options": ["Main character", "Cozy homebody", "Chaos gremlin", "Glow-up era"],
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
     { "id": "poll_resolution", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "How long will your 2027 resolution last?",
       "options": ["All year", "A month", "Until January 2", "Already broken"],
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
     { "id": "poll_midnight", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "At midnight you're going for a…",
       "options": ["Kiss", "Hug", "High-five", "Dramatic toast"],
       "weights": { "early": 0.5, "mid": 1, "late": 2 },
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
     { "id": "poll_stay_up", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "Tonight you're staying up until…",
       "options": ["Midnight, barely", "1 am", "2 am", "Sunrise"],
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
     { "id": "poll_auld_lang", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "How well do you know the words to Auld Lang Syne?",
       "options": ["Every word", "The first line", "I just hum", "What's that?"],
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
     { "id": "poll_luck_food", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "Best New Year's lucky food?",
       "options": ["Black-eyed peas", "12 grapes at midnight", "Champagne counts", "Pizza, obviously"],
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." },
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
     { "id": "poll_jan1", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "New Year's Day plan?",
       "options": ["Brunch", "Polar plunge", "Couch all day", "Back at it"],
-      "hint": "Tap one. You'll see how everyone voted, and the results go on the TV." }
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." }
   ]
 }
