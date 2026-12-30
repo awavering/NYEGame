@@ -930,7 +930,7 @@ def host_page():
 
 @app.get("/prompts")
 def prompts_page():
-    # Host only: it lists every card, including the secret QR codes.
+    # Host only: it lists every card and how each is going tonight.
     check_host()
     return send_from_directory(PAGES, "prompts.html")
 
@@ -947,12 +947,18 @@ def archive_photo(name, file):
     check_host()
     if not ARCHIVE_NAME.fullmatch(name):
         abort(404)
-    return send_from_directory(os.path.join(ARCHIVE, name, "uploads"), file)
+    return send_from_directory(os.path.join(ARCHIVE, name, "uploads"), file, max_age=PHOTO_CACHE_SECONDS)
+
+
+# Photo files get a random name and are never changed, so browsers may keep
+# them. Without this, every page that redraws its photos (the host panel
+# every 4 seconds, the TV) asks the server about each one again.
+PHOTO_CACHE_SECONDS = 7 * 24 * 3600
 
 
 @app.get("/photos/<path:name>")
 def photo_file(name):
-    return send_from_directory(UPLOADS, name)
+    return send_from_directory(UPLOADS, name, max_age=PHOTO_CACHE_SECONDS)
 
 
 @app.get("/favicon.ico")
@@ -1008,18 +1014,15 @@ def base_url():
     return request.host_url.rstrip("/")
 
 
-def qr_response(url, cacheable=False):
-    """PNG of a QR code for `url`.
-
-    A code that never changes for a given path may be cached by browsers
-    (cacheable=True). The join code depends on this machine's current
-    address, so it is never cached."""
+def qr_response(url):
+    """PNG of a QR code for `url`. Never cached: the join address depends on
+    this machine's current address."""
     img = qrcode.make(url, box_size=12, border=2)
     buf = io.BytesIO()
     img.save(buf, "PNG")
     buf.seek(0)
     resp = send_file(buf, mimetype="image/png")
-    resp.headers["Cache-Control"] = "public, max-age=3600" if cacheable else "no-store"
+    resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
@@ -1110,7 +1113,7 @@ def api_respond():
         t = card["type"]
         bonus, note, brag = 0, None, None  # brag: a great result, as a sentence for the TV
         name = p["name"]
-        if t in ("photo", "draw", "light"):
+        if t in ("photo", "draw"):
             return jsonify({"error": "This one needs a photo."}), 400
 
         if t == "timer":
@@ -1334,7 +1337,7 @@ def api_photo():
         return jsonify({"error": "No photo received."}), 400
     with lock:
         p, cur, card = current_card_or_400(pid, card_id)
-        if card["type"] not in ("photo", "draw", "light"):
+        if card["type"] not in ("photo", "draw"):
             return jsonify({"error": "This card does not take a photo."}), 400
 
     # Unpack and shrink the photo *without* holding the lock. It takes a

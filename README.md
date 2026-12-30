@@ -35,7 +35,6 @@ picture from `pages/assets/` above the prompt.
 | `draw` | a finger-drawing pad; `{thing}` in the prompt is replaced with a random item from `draw_things` |
 | `timer` | Start button, countdown, Done unlocks after `minutes` |
 | `gforce` | 10-second accelerometer test |
-| `light` | live camera with a brightness meter, then snap a photo |
 | `compass` | point the top of the phone at a place (`"target": {"name", "lat", "lng"}`); scored by degrees off, +2 within 15°. Uses location and compass; only the degrees leave the phone |
 | `tilt_carry` | a glass of champagne that tilts with the phone; carry it for `"seconds"` without tipping past `"max_tilt"` degrees (spill = try again); +1 if it never tips past 10° |
 | `face_down` | a timer that only runs while the phone lies face down for `"seconds"`; picking it up starts over; beeps when done |

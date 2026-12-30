@@ -27,7 +27,6 @@ CARD_TYPES = {
     "draw",
     "timer",
     "gforce",
-    "light",
     "who_said_it",
     "haiku",
     "compass",
@@ -228,7 +227,7 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
             errors.append(f"{where}: two of the poll options are the same.")
     if ctype == "timer" and (not _is_number(card.get("minutes")) or card["minutes"] <= 0):
         errors.append(f'{where}: timer needs "minutes" greater than 0.')
-    if ctype in ("photo", "light") and "camera" in card and card["camera"] not in CAMERAS:
+    if ctype == "photo" and "camera" in card and card["camera"] not in CAMERAS:
         errors.append(f"{where}: camera must be one of {', '.join(sorted(CAMERAS))}.")
     if "grade" in card and (ctype != "number" or card["grade"] not in GRADES):
         errors.append(f'{where}: "grade" only works on number cards, one of {", ".join(sorted(GRADES))}.')

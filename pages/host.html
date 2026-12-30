@@ -108,6 +108,7 @@
 </main>
 <script>
 const key = new URLSearchParams(location.search).get('key') || '';
+let lastPhotoKey = null;   // what the photo grid shows now (see load())
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const say = (t) => { $('#msg').textContent = t; setTimeout(() => { if ($('#msg').textContent === t) $('#msg').textContent = ''; }, 3000); };
@@ -133,8 +134,14 @@ async function load() {
     || '<tr><td class="dim-t">Nobody has answered a poll card yet</td></tr>';
   $('#finalestate').textContent = d.finale ? (d.finale_kind === 'thanks' ? 'Showing: Thanks for playing' : 'Showing: Happy New Year') : '';
 
-  $('#photos').innerHTML = d.photos.map(p => `<div class="ph ${p.status}" data-id="${p.id}" data-s="${p.status}"><img src="${p.url}"><div><b>${esc(p.name)}</b> · ${p.status}</div></div>`).join('') || '<span class="dim-t">No photos yet</span>';
-  document.querySelectorAll('.ph').forEach(el => el.onclick = () => call('/api/host/photo', { id: el.dataset.id, status: el.dataset.s === 'visible' ? 'hidden' : 'visible' }));
+  // Only rebuild the photo grid when a photo is added, hidden or shown:
+  // redrawing it every 4 seconds is a lot of images for a phone to redo.
+  const photoKey = d.photos.map(p => p.id + p.status).join();
+  if (photoKey !== lastPhotoKey) {
+    lastPhotoKey = photoKey;
+    $('#photos').innerHTML = d.photos.map(p => `<div class="ph ${p.status}" data-id="${p.id}" data-s="${p.status}"><img src="${p.url}" loading="lazy" alt=""><div><b>${esc(p.name)}</b> · ${p.status}</div></div>`).join('') || '<span class="dim-t">No photos yet</span>';
+    document.querySelectorAll('.ph').forEach(el => el.onclick = () => call('/api/host/photo', { id: el.dataset.id, status: el.dataset.s === 'visible' ? 'hidden' : 'visible' }));
+  }
 
   $('#joining').checked = d.joining_open;
   drawPulse(d.pulse);
