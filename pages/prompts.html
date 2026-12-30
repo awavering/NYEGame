@@ -61,7 +61,7 @@ const TYPES = {
   timer: 'Timer', gforce: 'G-force',
   who_said_it: 'Who said it?', haiku: 'Haiku (5-7-5)', compass: 'Compass: point at a place',
   tilt_carry: 'Tilt: carry without spilling', face_down: 'Face down timer', stop_clock: 'Stop the clock',
-  poll: 'Poll',
+  poll: 'Poll', trivia: 'Trivia',
 };
 const CAMERAS = { user: 'selfie camera', environment: 'back camera', library: 'camera roll' };
 // With flat points, a close guess is a TV shout-out instead of +2.
@@ -100,7 +100,8 @@ function cardHtml(c) {
   if (c.type === 'timer') details.push(`<span><b>${esc(c.minutes)}</b> minutes</span>`);
   if (c.placeholder) details.push(`<span>box says “${esc(c.placeholder)}”</span>`);
   if (c.max_words) details.push(`<span>up to <b>${esc(c.max_words)}</b> words</span>`);
-  if (c.options) details.push(`<span>answers: <b>${c.options.map(esc).join(' · ')}</b></span>`);
+  if (c.options) details.push(`<span>answers: <b>${c.options.map(o => esc(o) + (o === c.answer ? ' ✓' : '')).join(' · ')}</b></span>`);
+  if (c.fact) details.push(`<span>fact: ${esc(c.fact)}</span>`);
   if (c.quiz) details.push(`<span>Who said it? asks: <b>${esc(c.quiz)}</b></span>`);
   if (c.tv_line) details.push(`<span>TV says: <b>${esc(c.tv_line)}</b></span>`);
   if (c.type === 'who_said_it') details.push(`<span>quotes answers to <b>${esc((c.from || []).join(', '))}</b></span>`);

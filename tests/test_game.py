@@ -1948,3 +1948,46 @@ def test_a_card_paused_mid_party_is_swapped_out(make_player, monkeypatch):
     ann.give("get_drink")
     monkeypatch.setitem(game.card_by_id("get_drink"), "paused", True)
     assert ann.me()["card"]["id"] != "get_drink"
+
+
+# ---------------------------------------------------------------- trivia cards
+
+
+def test_trivia_right_answer(make_player):
+    ann = make_player("Ann")
+    ann.give("trivia_spain")
+    r = ann.respond("trivia_spain", answer="12 grapes").get_json()
+    assert r["points_earned"] == 1 and r["note"] == "Right!"
+    assert r["trivia"] == {
+        "question": "What do people in Spain eat at the stroke of midnight?",
+        "right": True,
+        "answer": "12 grapes",
+        "fact": game.card_by_id("trivia_spain")["fact"],
+        "got_it": 1,
+        "tried": 1,
+    }
+
+
+def test_trivia_wrong_answer_counts_but_earns_nothing(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    ann.give("trivia_january")
+    ann.respond("trivia_january", answer="Janus")
+    bob.give("trivia_january")
+    r = bob.respond("trivia_january", answer="Mars").get_json()
+    assert r["points_earned"] == 0 and r["note"] == "Not quite: it's Janus."
+    assert (r["trivia"]["right"], r["trivia"]["got_it"], r["trivia"]["tried"]) == (False, 1, 2)
+    assert bob.me()["card"]["id"] != "trivia_january"  # the card is finished either way
+
+
+def test_trivia_wrong_answer_is_still_a_task_with_flat_points(flat, make_player):
+    ann = make_player("Ann")
+    ann.give("trivia_first_place")
+    assert ann.respond("trivia_first_place", answer="Japan").get_json()["points_earned"] == 1
+
+
+def test_trivia_only_takes_one_of_its_options(make_player):
+    ann = make_player("Ann")
+    ann.give("trivia_ball_year")
+    r = ann.respond("trivia_ball_year", answer="1999")
+    assert r.status_code == 400 and r.get_json()["error"] == "Tap one of the answers."
+    assert ann.me()["card"]["options"] == ["1904", "1907", "1925", "1952"]
