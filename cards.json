@@ -287,11 +287,6 @@
       "options": ["Every word", "The first line", "I just hum", "What's that?"],
       "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
 
-    { "id": "poll_luck_food", "category": "Poll", "type": "poll", "points": 1,
-      "prompt": "Best New Year's lucky food?",
-      "options": ["Black-eyed peas", "12 grapes at midnight", "Champagne counts", "Pizza, obviously"],
-      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
-
     { "id": "poll_jan1", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "New Year's Day plan?",
       "options": ["Brunch", "Polar plunge", "Couch all day", "Back at it"],
