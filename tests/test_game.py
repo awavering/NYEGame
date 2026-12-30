@@ -2046,7 +2046,12 @@ def test_who_said_it_result_screen(make_player):
         ("times_square", "8", "Bullseye! 🎯", "You pointed 8° away from Times Square."),
         ("times_square", "40", "Off by 40°", "You pointed 40° away from Times Square."),
         ("stop_clock", "10.62", "Off by 0.62s", "You stopped at 10.62 seconds. The target was 10 seconds."),
-        ("stop_clock", "10.04", "Perfect timing! ⏱️", "You stopped at 10.04 seconds. The target was 10 seconds."),
+        (
+            "stop_clock",
+            "10.04",
+            "Perfect timing! ⏱️",
+            "You stopped at 10.04 seconds. The target was 10 seconds.",
+        ),
     ],
 )
 def test_score_cards_get_a_result_screen(make_player, card_id, answer, headline, main):
