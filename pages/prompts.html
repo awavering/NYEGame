@@ -22,6 +22,7 @@
   .hint { color:var(--dim); font-size:14px; }
   .pts { font-size:22px; font-weight:900; color:var(--accent); text-align:right; white-space:nowrap; }
   .pts small { font-size:12px; color:var(--dim); font-weight:700; display:block; }
+  .pts.dim { color:var(--dim); opacity:.5; }   /* flat points: the number is ignored */
   .chips { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
   .chip { background:var(--chip); border-radius:999px; padding:3px 10px; font-size:13px; }
   .chip.flag { background:var(--accent); color:#222; font-weight:700; }
@@ -60,10 +61,12 @@ const TYPES = {
   timer: 'Timer', gforce: 'G-force', light: 'Brightest light',
   who_said_it: 'Who said it?', haiku: 'Haiku (5-7-5)', compass: 'Compass: point at a place',
   tilt_carry: 'Tilt: carry without spilling', face_down: 'Face down timer', stop_clock: 'Stop the clock',
+  poll: 'Poll',
 };
 const CAMERAS = { user: 'selfie camera', environment: 'back camera', library: 'camera roll' };
-const GRADES = { minutes_to_midnight: 'graded: minutes to midnight (+2 within 10 min)',
-  average_answer: 'graded: average of another card (+2 within 2)' };
+// With flat points, a close guess is a TV shout-out instead of +2.
+const GRADES = { minutes_to_midnight: ['graded: minutes to midnight', 'within 10 min'],
+  average_answer: ['graded: average of another card', 'within 2'] };
 
 let data = null;
 
@@ -78,6 +81,8 @@ async function load() {
    (on drawing cards) explained, since each guest gets a random thing to draw. */
 function promptText(c) {
   let t = esc(c.prompt).replace(/\{albert_handle\}/g, esc(data.albert_handle));
+  // "Who said it?" shows a question built from the quoted answer, or this prompt with {asked} filled in.
+  t = t.replace(/\{asked\}/g, '<span class="dim">[the question they answered]</span>');
   if (c.prompt.includes('{thing}')) t = t.replace(/\{thing\}/g, `<span class="dim">[one of ${data.draw_things.length} things]</span>`);
   return t;
 }
@@ -94,9 +99,15 @@ function cardHtml(c) {
   if (c.type === 'timer') details.push(`<span><b>${esc(c.minutes)}</b> minutes</span>`);
   if (c.location) details.push(`<span>hidden: <b>${esc(c.location)}</b></span>`);
   if (c.placeholder) details.push(`<span>box says “${esc(c.placeholder)}”</span>`);
+  if (c.max_words) details.push(`<span>up to <b>${esc(c.max_words)}</b> words</span>`);
+  if (c.options) details.push(`<span>answers: <b>${c.options.map(esc).join(' · ')}</b></span>`);
+  if (c.quiz) details.push(`<span>Who said it? asks: <b>${esc(c.quiz)}</b></span>`);
   if (c.tv_line) details.push(`<span>TV says: <b>${esc(c.tv_line)}</b></span>`);
   if (c.type === 'who_said_it') details.push(`<span>quotes answers to <b>${esc((c.from || []).join(', '))}</b></span>`);
-  if (c.grade) details.push(`<span>${esc(GRADES[c.grade] || c.grade)}</span>`);
+  if (c.grade) {
+    const [what, close] = GRADES[c.grade] || [c.grade, ''];
+    details.push(`<span>${esc(what)} (${data.flat_points ? 'TV shout-out' : '+2'} ${esc(close)})</span>`);
+  }
   // How likely the card is in each part of the night (1 = normal, 0 = never). Now is highlighted.
   const w = c.weights || {};
   details.push('<span>weights ' + ['early', 'mid', 'late'].map(p =>
@@ -116,7 +127,7 @@ function cardHtml(c) {
 
   return `<div class="card">
     <div><div class="prompt">${promptText(c)}</div>${c.hint ? `<div class="hint">${esc(c.hint)}</div>` : ''}</div>
-    <div class="pts">${esc(c.points)}<small>pt${c.points === 1 ? '' : 's'}</small></div>
+    <div class="pts${data.flat_points ? ' dim' : ''}" title="${data.flat_points ? 'Flat points are on: every task counts 1' : ''}">${esc(c.points)}<small>pt${c.points === 1 ? '' : 's'}</small></div>
     <div class="chips">${chips.join('')}</div>
     <div class="details">${details.join('')}</div>
     <div class="stats">${stats}</div>

@@ -1821,6 +1821,7 @@ def host_data():
         return jsonify(
             {
                 "players": [{"pid": pid, "name": p["name"], "points": p["points"]} for pid, p in players],
+                "flat_points": flat_points(),  # the host page says "tasks" instead of "pts"
                 "joining_open": not state["joining_closed"],
                 "pulse": party_pulse(),
                 "auto_vote": {
