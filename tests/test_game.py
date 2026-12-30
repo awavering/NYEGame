@@ -287,9 +287,11 @@ def test_player_sees_every_card_before_a_repeat(make_player):
 def test_late_night_weights(make_player, monkeypatch):
     ann = make_player()
     random.seed(2)
-    early = draws(ann.pid, 400)
+    # Enough draws that a card on weight 0.2 still turns up a fair number of
+    # times; with fewer, a small change to the deck can tip the comparison.
+    early = draws(ann.pid, 2000)
     monkeypatch.setattr(game, "current_phase", lambda: "late")
-    late = draws(ann.pid, 400)
+    late = draws(ann.pid, 2000)
     assert late["no_phone"] == 0  # weight 0 in the last 45 minutes
     assert late["t_midnight"] > 3 * early["t_midnight"]  # "guess the time" gets likelier
 
