@@ -707,8 +707,8 @@ function syllablesInWord(word) {
    The server never tells the phone which name is right; it checks the guess.
    We send the button's position (0, 1, 2...) rather than the name itself. */
 function cardWhoSaidIt(c, body) {
-  body.innerHTML = `<p class="small">Answer to: ${esc(c.asked)}</p>
-    <p class="quote">“${esc(c.quote)}”</p>
+  // The question they were answering is in the card's title ({asked} in cards.json).
+  body.innerHTML = `<p class="quote">“${esc(c.quote)}”</p>
     <div class="opts">${c.choices.map((name, i) => `<button data-i="${i}">${esc(name)}</button>`).join('')}</div>`;
   const buttons = body.querySelectorAll('.opts button');
   buttons.forEach(b => b.onclick = async () => {

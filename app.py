@@ -675,6 +675,8 @@ def render_prompt(card, cur):
     text = card["prompt"]
     text = text.replace("{albert_handle}", settings().get("albert_handle", ""))
     text = text.replace("{thing}", cur.get("extra", {}).get("thing", "something"))
+    # "Who said it?": the question the quoted guest was answering.
+    text = text.replace("{asked}", cur.get("extra", {}).get("asked", "this"))
     return text
 
 

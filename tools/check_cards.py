@@ -41,7 +41,7 @@ CAMERAS = {"user", "environment", "library"}
 POLL_OPTIONS = (2, 6)  # a poll card has 2 to 6 answers to tap
 POLL_OPTION_CHARS = 30  # each one fits on a phone button and a TV bar
 GRADES = {"minutes_to_midnight", "average_answer"}
-KNOWN_PLACEHOLDERS = {"thing", "albert_handle"}
+KNOWN_PLACEHOLDERS = {"thing", "albert_handle", "asked"}
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
 LONG_PROMPT = 140  # characters; longer prompts get cramped on a phone
 
@@ -229,6 +229,8 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
     for name in PLACEHOLDER_RE.findall(prompt):
         if name == "thing" and (ctype != "draw" or not draw_things):
             errors.append(f"{where}: {{thing}} only works on draw cards, and needs draw_things.")
+        elif name == "asked" and ctype != "who_said_it":
+            errors.append(f"{where}: {{asked}} only works on who_said_it cards.")
         elif name == "albert_handle" and not settings.get("albert_handle"):
             warnings.append(f'{where}: uses {{albert_handle}} but settings has no "albert_handle".')
         elif name not in KNOWN_PLACEHOLDERS:
