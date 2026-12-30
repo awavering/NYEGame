@@ -272,7 +272,7 @@ def test_player_sees_every_card_before_a_repeat(make_player):
         [
             c
             for c in game.load_cards()["cards"]
-            if c["type"] != "who_said_it" and c.get("grade") != "average_answer"
+            if c["type"] != "who_said_it" and c.get("grade") != "average_answer" and not c.get("paused")
         ]
     )
     seen = []
@@ -1650,7 +1650,8 @@ def test_stop_the_clock(make_player, stopped, points, note):
     assert r["points_earned"] == points and r["note"] == note
 
 
-def test_sensor_game_settings_reach_the_phone(make_player):
+def test_sensor_game_settings_reach_the_phone(make_player, monkeypatch):
+    monkeypatch.setitem(game.card_by_id("champagne_carry"), "paused", False)  # paused for the party
     ann = make_player("Ann")
     ann.give("champagne_carry")
     card = ann.me()["card"]
@@ -1930,3 +1931,18 @@ def test_photos_are_cached_but_the_join_code_is_not(client):
         f.write(b"jpeg")
     assert "max-age=604800" in client.get("/photos/abc.jpg").headers["Cache-Control"]
     assert client.get("/qr/join.png").headers["Cache-Control"] == "no-store"
+
+
+def test_paused_cards_are_never_dealt(make_player):
+    assert game.card_by_id("champagne_carry")["paused"] is True  # paused for the party
+    ann = make_player("Ann")
+    for _ in range(60):  # skip through the whole deck, more than once
+        assert ann.me()["card"]["id"] != "champagne_carry"
+        ann.respond(ann.me()["card"]["id"], "decline")
+
+
+def test_a_card_paused_mid_party_is_swapped_out(make_player, monkeypatch):
+    ann = make_player("Ann")
+    ann.give("get_drink")
+    monkeypatch.setitem(game.card_by_id("get_drink"), "paused", True)
+    assert ann.me()["card"]["id"] != "get_drink"

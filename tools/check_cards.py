@@ -200,6 +200,8 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         quiz = card["quiz"]
         if ctype != "text" or not isinstance(quiz, str) or "{answer}" not in quiz:
             errors.append(f'{where}: "quiz" only works on text cards, as a sentence with {{answer}} in it.')
+    if "paused" in card and not isinstance(card["paused"], bool):
+        errors.append(f'{where}: "paused" must be true or false.')
     if "quiz_lowercase" in card and (not isinstance(card["quiz_lowercase"], bool) or "quiz" not in card):
         errors.append(f'{where}: "quiz_lowercase" must be true or false, on a card with a "quiz".')
     if ctype == "who_said_it":

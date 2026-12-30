@@ -57,6 +57,10 @@ starters quick and friendly (a selfie, get a drink). If no card is a starter, an
 **One-time cards:** `"once": true` means the card never comes back after someone does it,
 even when the deck starts over (used for "Send Albert $1"). If they skip it, it can come back.
 
+**Paused cards:** `"paused": true` keeps a card out of the deck without deleting it (the
+prompts page marks it "Paused"). A guest holding it when it's paused gets a new card. The
+champagne carry is paused for now; delete the line or set it to `false` to bring it back.
+
 **Mascot captions:** `"mascot_caption": true` on a text card makes the answer the mascot's
 line. The mascot appears on the TV saying it in a pixel-art speech bubble for 3 minutes, or
 until someone answers that card again. It stays hidden the rest of the time (used for

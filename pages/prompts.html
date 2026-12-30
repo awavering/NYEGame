@@ -90,6 +90,7 @@ function promptText(c) {
 function cardHtml(c) {
   const chips = [`<span class="chip">${esc(TYPES[c.type] || c.type)}</span>`];
   if (c.starter) chips.push('<span class="chip flag">Starter</span>');
+  if (c.paused) chips.push('<span class="chip flag">Paused: not dealt</span>');
   if (c.once) chips.push('<span class="chip flag">Once only</span>');
   if (c.mascot_caption) chips.push('<span class="chip flag">Crispy\'s line</span>');
   if (c.image) chips.push(`<span class="chip"><img class="sprite" src="/assets/${esc(c.image)}" alt=""> ${esc(c.image)}</span>`);

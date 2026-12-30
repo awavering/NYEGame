@@ -221,7 +221,7 @@
       "prompt": "Record the highest G force on your phone",
       "hint": "Tap Start, then you have 10 seconds. Shake, swing, spin. Keep a firm grip!" },
 
-    { "id": "champagne_carry", "category": "Sensors", "type": "tilt_carry", "points": 3,
+    { "id": "champagne_carry", "category": "Sensors", "type": "tilt_carry", "points": 3, "paused": true,
       "seconds": 20, "max_tilt": 25,
       "prompt": "Carry a full glass of champagne across the room without spilling",
       "hint": "Hold your phone flat like a tray and keep walking for 20 seconds. Tilt too far and it spills!",
