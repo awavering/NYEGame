@@ -807,15 +807,16 @@ def flat_points():
     return bool(settings().get("flat_points"))
 
 
-BONUS_SUFFIX = re.compile(r"\s*(\+\d+ bonus!?|Bonus \+\d+!)\s*$")
-
-
-def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, brag=None):
+def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, brag=None, screen=None):
     """Record the outcome of a card and give the player their next one.
 
     bonus: extra points for a great result. brag: the same great result as a
     sentence for the TV ("🎯 Bullseye! Ann ..."). With flat points the bonus is
-    ignored and the brag goes on the TV instead, in place of the card's tv_line."""
+    ignored and the brag goes on the TV instead, in place of the card's tv_line.
+
+    note: a short message for the phone's pop-up. Write it plain: a "+2 bonus!"
+    or "You'll be shown on the TV." is added here. screen: a result screen for
+    the phone instead of a pop-up (see result_screen()); "tv" is filled in here."""
     p = state["players"][pid]
     cur = p.get("current") or {}
     flat = flat_points()
@@ -825,9 +826,9 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, br
         points = 1
     else:
         points = card.get("points", 1) + bonus
-    shout_out = flat and result == "done" and brag and bonus > 0
-    if shout_out and note:
-        note = BONUS_SUFFIX.sub("", note) + " You'll be shown on the TV."
+    shout_out = bool(flat and result == "done" and brag and bonus > 0)
+    if note and result == "done" and bonus > 0:
+        note += " You'll be shown on the TV." if shout_out else f" +{bonus} bonus!"
     p["points"] += points
     p["seen"][card["id"]] = result
     if result == "done":
@@ -855,6 +856,8 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, br
     p["streak"] = p.get("streak", 0) + 1 if result == "done" else 0
     if p["streak"] in STREAKS:
         add_moment(pid, "streak", f"is on a {p['streak']}-task streak!")
+    # Does this answer go on the TV? (The phone says so.)
+    on_tv = shout_out or bool(result == "done" and card.get("tv_line"))
     if shout_out:
         add_moment(pid, "line", brag)
     elif result == "done" and card.get("tv_line"):
@@ -867,7 +870,30 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, br
     if not state["finale"]:
         pick_card(pid)
     save()
-    return {"ok": True, "points_earned": points, "note": note}
+    out = {"ok": True, "points_earned": points, "note": note, "on_tv": on_tv}
+    if screen:
+        out["result"] = {**screen, "tv": bool(screen.get("tv") or on_tv)}
+    return out
+
+
+def result_screen(cat, headline, main="", detail="", stat="", tone="good", **extra):
+    """A result screen for the phone, shown after answering instead of a pop-up,
+    for cards where the outcome is the fun part (polls, trivia, guesses, scores).
+
+    cat: the small label on top. headline: "Right! ✅", "Off by 12"... main: the
+    result in a sentence. detail: one more line (a fact). stat: how others did.
+    tone: "good", "miss" or "neutral" (sets the headline colour). extra: "quote"
+    (shown in quotes), "bars" and "mine" (a poll's tally), "tv" (goes on the TV),
+    "tv_note" (a different line about the TV)."""
+    return {
+        "cat": cat,
+        "headline": headline,
+        "main": main,
+        "detail": detail,
+        "stat": stat,
+        "tone": tone,
+        **extra,
+    }
 
 
 def add_event(pid, text, points):
@@ -1114,7 +1140,7 @@ def api_respond():
             return jsonify(finish(pid, card, "declined"))
 
         t = card["type"]
-        bonus, note, brag = 0, None, None  # brag: a great result, as a sentence for the TV
+        bonus, note, brag, screen = 0, None, None, None  # brag: a great result, as a sentence for the TV
         name = p["name"]
         if t in ("photo", "draw"):
             return jsonify({"error": "This one needs a photo."}), 400
@@ -1138,13 +1164,16 @@ def api_respond():
                     return jsonify({"error": "Carry it all the way without spilling first."}), 400
                 answer = str(round(value))
                 if value <= SMOOTH_CARRY_DEGREES:
-                    bonus, note = (
-                        1,
-                        f"Nice and steady! You never tipped it more than {round(value)}°. +1 bonus!",
-                    )
+                    bonus = 1
+                    note = f"Nice and steady! You never tipped it more than {round(value)}°."
                     brag = f"🥂 {name} carried the champagne without tipping it more than {round(value)}°"
                 else:
                     note = f"No spills! The most you tipped it was {round(value)}°."
+                screen = result_screen(
+                    "Champagne carry",
+                    "Nice and steady! 🥂" if bonus else "No spills! 🥂",
+                    main=f"The most you tipped the glass was {round(value)}°.",
+                )
             elif t == "face_down":
                 # How long it stayed face down; must be the whole time.
                 if value < card.get("seconds", 60):
@@ -1157,14 +1186,19 @@ def api_respond():
                     return jsonify({"error": "Start the clock and stop it first."}), 400
                 answer = f"{value:.2f}"
                 off = abs(value - card.get("target_seconds", 10))
+                target_s = card.get("target_seconds", 10)
                 if off <= STOP_CLOCK_BONUS_SECONDS:
-                    bonus, note = (
-                        2,
-                        f"Perfect timing! You stopped at {value:.2f}s, only {off:.2f}s off. +2 bonus!",
-                    )
+                    bonus = 2
+                    note = f"Perfect timing! You stopped at {value:.2f}s, only {off:.2f}s off."
                     brag = f"⏱️ Perfect timing! {name} stopped the clock at {value:.2f} seconds"
                 else:
                     note = f"You stopped at {value:.2f}s, {off:.2f}s off."
+                screen = result_screen(
+                    "Stop the clock",
+                    "Perfect timing! ⏱️" if bonus else f"Off by {off:.2f}s",
+                    main=f"You stopped at {value:.2f} seconds. The target was {target_s:g} seconds.",
+                    tone="good" if bonus else "neutral",
+                )
 
         if t == "compass":
             # The phone works out how far off the guest was, in degrees (0 to
@@ -1181,10 +1215,16 @@ def api_respond():
             target = card.get("target", {}).get("name", "it")
             if off <= COMPASS_BULLSEYE:
                 bonus = 2
-                note = f"Bullseye! Only {off}° off {target}. +2 bonus!"
+                note = f"Bullseye! Only {off}° off {target}."
                 brag = f"🎯 Bullseye! {name} pointed within {off}° of {target}"
             else:
                 note = f"You were {off}° off {target}."
+            screen = result_screen(
+                target,
+                "Bullseye! 🎯" if bonus else f"Off by {off}°",
+                main=f"You pointed {off}° away from {target}.",
+                tone="good" if bonus else "neutral",
+            )
 
         if t == "haiku":
             # The phone sends the three lines as a list. Syllables are only
@@ -1215,14 +1255,31 @@ def api_respond():
                     "value": answer,
                 }
             )
-            result = finish(pid, card, "done", answer=answer, note="Thanks for voting!")
-            tally = poll_tally(card)  # this answer included
+            tally_before = poll_tally(card)
+            same = dict(tally_before["bars"])[answer]  # guests who already picked this one
+            tally = {
+                "bars": [[o, n + (o == answer)] for o, n in tally_before["bars"]],
+                "total": tally_before["total"] + 1,
+            }
+            screen = result_screen(
+                "Poll · so far",
+                card["prompt"],
+                stat=(
+                    f"You're the first to pick {answer}."
+                    if not same
+                    else f"You and {same} other{'s' if same > 1 else ''} picked {answer}."
+                ),
+                tone="neutral",
+                tv_note="Results will be shown on the TV.",  # the tally, every few votes
+                bars=tally["bars"],
+                mine=answer,
+            )
+            result = finish(pid, card, "done", answer=answer, note="Thanks for voting!", screen=screen)
             if tally["total"] % POLL_TV_EVERY == 0:
                 # Every few answers the TV shows the running tally (no names).
                 add_moment(pid, "poll", question=card["prompt"], bars=tally["bars"], total=tally["total"])
                 save()
-            # The phone shows the results so far straight after answering.
-            result["poll"] = {"question": card["prompt"], **tally}
+            result["poll"] = {"question": card["prompt"], **tally}  # the tally on its own
             return jsonify(result)
 
         if t == "trivia":
@@ -1230,6 +1287,22 @@ def api_respond():
             if answer not in card["options"]:
                 return jsonify({"error": "Tap one of the answers."}), 400
             right = answer == card["answer"]
+            # How tonight's guests did on this one (this answer included).
+            tries = [
+                h
+                for h in state["history"]
+                if h["card_id"] == card["id"] and h["result"] == "done" and h["pid"] in state["players"]
+            ]
+            got_it = sum(1 for h in tries if h["answer"] == card["answer"]) + right
+            tried = len(tries) + 1
+            screen = result_screen(
+                "Trivia",
+                "Right! ✅" if right else "Not quite ❌",
+                main=f"{card['prompt']} {card['answer']}.",
+                detail=card.get("fact", ""),
+                stat=f"{got_it} of {tried} guest{'s' if tried > 1 else ''} got it right so far.",
+                tone="good" if right else "miss",
+            )
             # A wrong answer still finishes the card (it counts as played) but,
             # without flat points, earns nothing, like a wrong "Who said it?" guess.
             result = finish(
@@ -1239,20 +1312,15 @@ def api_respond():
                 answer=answer,
                 bonus=0 if right else -card.get("points", 1),
                 note="Right!" if right else f"Not quite: it's {card['answer']}.",
+                screen=screen,
             )
-            # How tonight's guests did on this one (this answer included), for the phone.
-            tries = [
-                h
-                for h in state["history"]
-                if h["card_id"] == card["id"] and h["result"] == "done" and h["pid"] in state["players"]
-            ]
             result["trivia"] = {
                 "question": card["prompt"],
                 "right": right,
                 "answer": card["answer"],
                 "fact": card.get("fact", ""),
-                "got_it": sum(1 for h in tries if h["answer"] == card["answer"]),
-                "tried": len(tries),
+                "got_it": got_it,
+                "tried": tried,
             }
             return jsonify(result)
 
@@ -1300,6 +1368,17 @@ def api_respond():
                 # but takes away the card's points so it earns nothing.
                 bonus = -card.get("points", 1)
                 note = f"Nope, it was {extra['author']}!"
+            right = answer == extra["author"]
+            screen = result_screen(
+                "Who said it?",
+                "Got it! 🕵️" if right else "Fooled you! 🎭",
+                main=f"{extra['author']} wrote that."
+                if right
+                else f"It was {extra['author']}, not {answer}.",
+                tone="good" if right else "miss",
+                quote=quote,
+                tv=True,  # both outcomes go on the TV (above)
+            )
 
         if t in ("number", "gforce"):
             try:
@@ -1317,8 +1396,14 @@ def api_respond():
                 diff = abs(value - actual)
                 note = f"It's {round(actual)} minutes to midnight. You were off by {round(diff)}."
                 if diff <= 10:
-                    bonus, note = 2, note + " Bonus +2!"
+                    bonus = 2
                     brag = f"⏳ {name} guessed the minutes to midnight within 10"
+                screen = result_screen(
+                    "Minutes to midnight",
+                    "So close! ⏳" if bonus else f"Off by {round(diff)} minutes",
+                    main=f"You guessed {value:g}. It's {round(actual)} minutes to midnight.",
+                    tone="good" if bonus else "neutral",
+                )
             elif card.get("grade") == "average_answer":
                 actual, count = average_answer(card["of"])
                 if actual is None:  # only if answers vanished since dealing; just accept it
@@ -1327,8 +1412,15 @@ def api_respond():
                     diff = abs(value - actual)
                     note = f"The real average is {actual:.1f} ({count} guests answered). You were off by {diff:.1f}."
                     if diff <= 2:
-                        bonus, note = 2, note + " Bonus +2!"
+                        bonus = 2
                         brag = f"🎂 {name} guessed the party's average age within 2 years"
+                    screen = result_screen(
+                        "Guess the average",
+                        "So close! 🎂" if bonus else f"Off by {diff:.1f}",
+                        main=f"You guessed {value:g}. The real average is {actual:.1f}.",
+                        stat=f"From {count} guests' answers.",
+                        tone="good" if bonus else "neutral",
+                    )
             elif t == "gforce":
                 note = f"{value:.2f} g recorded!"
                 best = max(
@@ -1347,7 +1439,9 @@ def api_respond():
             # for MASCOT_LINE_SECONDS, or until the next guest answers this card.
             state["mascot_line"] = {"text": answer, "name": p["name"], "pid": pid, "t": time.time()}
             note = "Crispy will say it on the TV."
-        return jsonify(finish(pid, card, "done", answer=answer, bonus=bonus, note=note, brag=brag))
+        return jsonify(
+            finish(pid, card, "done", answer=answer, bonus=bonus, note=note, brag=brag, screen=screen)
+        )
 
 
 @app.post("/api/card/start")
