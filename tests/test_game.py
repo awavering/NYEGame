@@ -555,9 +555,7 @@ def test_who_said_it_shows_the_quote_but_not_the_answer(make_player):
     card = ann.me()["card"]
     assert card["quote"] == "Learn the banjo"
     assert card["asked"] == "What's your 2027 resolution?"
-    assert (
-        card["prompt"] == "Who answered “What's your 2027 resolution?” like this?"
-    )  # the question, in the title
+    assert card["prompt"] == "Whose 2027 resolution is “Learn the banjo”?"  # the answer, made into a question
     assert sorted(card["choices"]) == ["Bob", "Cat"]  # never Ann herself
     assert "author" not in card and "Bob" not in json.dumps({k: v for k, v in card.items() if k != "choices"})
 
@@ -1877,11 +1875,41 @@ def test_old_party_extras_are_gone(client, host):
 def test_new_about_you_cards_can_be_quoted(make_player):
     ann, bob = make_player("Ann"), make_player("Bob")
     make_player("Cat")
-    bob.give("my_never_eat")
-    assert bob.respond("my_never_eat", answer="Olives").get_json()["points_earned"] == 1
+    bob.give("my_kid_dream")
+    assert bob.respond("my_kid_dream", answer="A vet").get_json()["points_earned"] == 1
     deal_who_said_it(ann)
     card = ann.me()["card"]
-    assert (
-        card["quote"] == "Olives"
-        and card["prompt"] == "Who answered “What's a food you'll never eat?” like this?"
-    )
+    assert card["prompt"] == "Who wanted to be a vet as a kid?" and card["quote_in_prompt"] is True
+
+
+@pytest.mark.parametrize(
+    "card_id, answer, question",
+    [
+        ("my_never_eat", "Olives", "Who's never going to eat olives?"),  # lowercased mid-sentence
+        ("my_never_eat", "Olives.", "Who's never going to eat olives?"),  # end punctuation dropped
+        ("my_best_buy", "IKEA desk", "Whose best buy this year was IKEA desk?"),  # capitals kept
+        ("my_new_place", "Paris", "Who went to Paris for the first time this year?"),  # names kept
+        ("my_2026", "Seeing Mom", "Whose best memory of 2026 is “Seeing Mom”?"),  # quoted as typed
+    ],
+)
+def test_who_said_it_turns_the_answer_into_a_question(make_player, card_id, answer, question):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    bob.give(card_id)
+    bob.respond(card_id, answer=answer)
+    deal_who_said_it(ann)
+    assert ann.me()["card"]["prompt"] == question
+
+
+def test_who_said_it_without_a_quiz_sentence_shows_the_quote(make_player, monkeypatch):
+    talent = next(c for c in game.load_cards()["cards"] if c["id"] == "my_talent")
+    monkeypatch.delitem(talent, "quiz")
+    monkeypatch.delitem(talent, "quiz_lowercase")
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    bob.give("my_talent")
+    bob.respond("my_talent", answer="Juggling")
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    assert card["prompt"] == "Who answered “What's your most unusual talent?” like this?"
+    assert card["quote"] == "Juggling" and card["quote_in_prompt"] is False

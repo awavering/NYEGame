@@ -665,17 +665,44 @@ def who_said_it_quote(pid, card):
             "history_index": i,
             "quote": h["answer"],
             "asked": h["prompt"],  # the card the quote answered, for context
+            # The quoted card's "quiz" sentence with the answer filled in, if it has one.
+            "question": quiz_question(card_by_id(h["card_id"]), h["answer"]),
             "choices": choices,
             "author": author,
         }
     return None
 
 
+def quiz_question(source, answer):
+    """A "Who said it?" question built from the quoted card's "quiz" sentence,
+    e.g. "Who's never going to eat {answer}?" + "Olives" gives
+    "Who's never going to eat olives?". None if the card has no sentence
+    (the card's usual prompt is used instead).
+
+    "quiz_lowercase": true lowercases the answer's first letter, because it
+    sits in the middle of a sentence ("olives", not "Olives"). Cards whose
+    answers are often names (places, songs) leave it off. A first word in
+    capitals (IKEA, NYC) or "I" is never changed. A full stop or comma at the end
+    is dropped so the sentence still ends in "?"."""
+    if not source or not source.get("quiz"):
+        return None
+    text = answer.strip().rstrip(".,;:!")
+    first = text.split(" ")[0]
+    acronym = len(first) > 1 and first.isupper()  # IKEA, NYC: leave as typed ("A" is just a word)
+    if source.get("quiz_lowercase") and first[:1].isupper() and not acronym and first != "I":
+        text = text[0].lower() + text[1:]
+    return source["quiz"].replace("{answer}", text)
+
+
 def render_prompt(card, cur):
     text = card["prompt"]
     text = text.replace("{albert_handle}", settings().get("albert_handle", ""))
     text = text.replace("{thing}", cur.get("extra", {}).get("thing", "something"))
-    # "Who said it?": the question the quoted guest was answering.
+    # "Who said it?": a question made from the answer itself, if the quoted
+    # card has a "quiz" sentence; otherwise the prompt, with {asked} = the
+    # question the quoted guest was answering.
+    if card["type"] == "who_said_it" and cur.get("extra", {}).get("question"):
+        return cur["extra"]["question"]
     text = text.replace("{asked}", cur.get("extra", {}).get("asked", "this"))
     return text
 
@@ -718,6 +745,8 @@ def public_card(p):
         # Only the quote and the names. "author" (the right answer) stays on the server.
         out["quote"] = extra.get("quote", "")
         out["asked"] = extra.get("asked", "")
+        # True when the quote is already in the question, so the phone doesn't repeat it.
+        out["quote_in_prompt"] = bool(extra.get("question"))
         out["choices"] = extra.get("choices", [])
     if card.get("image"):
         out["image"] = "/assets/" + card["image"]

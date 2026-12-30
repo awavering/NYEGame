@@ -707,8 +707,10 @@ function syllablesInWord(word) {
    The server never tells the phone which name is right; it checks the guess.
    We send the button's position (0, 1, 2...) rather than the name itself. */
 function cardWhoSaidIt(c, body) {
-  // The question they were answering is in the card's title ({asked} in cards.json).
-  body.innerHTML = `<p class="quote">“${esc(c.quote)}”</p>
+  // The title holds the question: either the answer turned into a question
+  // ("Who's never going to eat olives?") or the question they were answering.
+  // Only show the quote separately when it isn't already in the title.
+  body.innerHTML = `${c.quote_in_prompt ? '' : `<p class="quote">“${esc(c.quote)}”</p>`}
     <div class="opts">${c.choices.map((name, i) => `<button data-i="${i}">${esc(name)}</button>`).join('')}</div>`;
   const buttons = body.querySelectorAll('.opts button');
   buttons.forEach(b => b.onclick = async () => {

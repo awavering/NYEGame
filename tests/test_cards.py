@@ -133,6 +133,15 @@ def edited(mutate):
             lambda d: d["cards"][0].update(prompt="Who said {asked}?"),
             "{asked} only works on who_said_it cards",
         ),
+        (
+            lambda d: d["cards"][0].update(type="text", quiz="Who likes it?"),
+            '"quiz" only works on text cards',
+        ),
+        (
+            lambda d: d["cards"][0].update(type="photo", quiz="Who took {answer}?"),
+            '"quiz" only works on text cards',
+        ),
+        (lambda d: d["cards"][0].update(type="text", quiz_lowercase=True), '"quiz_lowercase" must be'),
         (lambda d: d["cards"][0].update(type="poll"), "poll cards need"),
         (lambda d: d["cards"][0].update(type="poll", options=["Yes", "x" * 31]), "up to 30 characters"),
         (lambda d: d["cards"][0].update(type="text", options=["A", "B"]), "only poll cards have options"),
