@@ -91,6 +91,19 @@ If the detected size looks wrong, pass `--block N`.
 4. Use it in `cards.json`, run `make cards`.
 5. Add a test to `tests/test_game.py`. Copy a similar one (`test_timer_card`, `test_stop_the_clock`).
 
+### What the phone shows after an answer
+
+`finish()` returns one of two things for the phone:
+
+- **A pop-up** (`note`): a short message for quick tasks (text, photos, Done buttons). Write it
+  plain: `finish()` adds "+2 bonus!" or "You'll be shown on the TV." itself. The phone
+  colours it by tone (green, amber for a miss, purple for a skip) and keeps it up longer
+  when it's longer.
+- **A result screen** (`screen=result_screen(...)`): for cards where the outcome is the fun
+  part (polls, trivia, "Who said it?", guesses, compass, stop the clock). It has a headline,
+  a main line, a detail, a "so far" line and a tone; `finish()` adds whether the answer goes
+  on the TV. When there's a screen the phone shows no pop-up.
+
 ### Add a host moment (like the best-of vote)
 Add state in `fresh_state()`, a `/api/host/...` endpoint, a button in
 `pages/host.html`, what the TV shows in `showOverlay()` (`pages/tv.html`) plus

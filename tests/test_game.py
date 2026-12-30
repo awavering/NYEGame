@@ -738,7 +738,7 @@ def test_average_age_guess_is_graded(make_player):
     deal_only(ann, "avg_age")
     r = ann.respond("avg_age", answer="30").get_json()
     assert r["points_earned"] == 3  # 1 for the card + 2 for being within 2 years
-    assert r["note"] == "The real average is 29.0 (10 guests answered). You were off by 1.0. Bonus +2!"
+    assert r["note"] == "The real average is 29.0 (10 guests answered). You were off by 1.0. +2 bonus!"
 
     deal_only(bob, "avg_age")
     r = bob.respond("avg_age", answer="45").get_json()
@@ -1991,3 +1991,94 @@ def test_trivia_only_takes_one_of_its_options(make_player):
     r = ann.respond("trivia_ball_year", answer="1999")
     assert r.status_code == 400 and r.get_json()["error"] == "Tap one of the answers."
     assert ann.me()["card"]["options"] == ["1904", "1907", "1925", "1952"]
+
+
+# ---------------------------------------------------------------- result screens after answering
+
+
+def test_poll_result_screen_says_who_agreed(make_player):
+    ann, bob, cat = make_player("Ann"), make_player("Bob"), make_player("Cat")
+    first = answer_poll(ann, "Kiss").get_json()["result"]
+    assert first["stat"] == "You're the first to pick Kiss."
+    answer_poll(bob, "Kiss")
+    r = answer_poll(cat, "Kiss").get_json()
+    screen = r["result"]
+    assert (screen["cat"], screen["headline"], screen["mine"]) == (
+        "Poll · so far",
+        "At midnight you're going for a…",
+        "Kiss",
+    )
+    assert screen["stat"] == "You and 2 others picked Kiss."
+    assert screen["bars"][0] == ["Kiss", 3] and screen["tone"] == "neutral"
+    assert r["poll"]["total"] == 3  # the plain tally is still there
+
+
+def test_trivia_result_screen(make_player):
+    ann = make_player("Ann")
+    ann.give("trivia_january")
+    screen = ann.respond("trivia_january", answer="Juno").get_json()["result"]
+    assert (screen["headline"], screen["tone"]) == ("Not quite ❌", "miss")
+    assert screen["main"] == "January is named after which Roman god? Janus."
+    assert screen["stat"] == "0 of 1 guest got it right so far."
+
+
+def test_who_said_it_result_screen(make_player):
+    ann, bob = make_player("Ann"), make_player("Bob")
+    make_player("Cat")
+    bob.give("my_kid_dream")
+    bob.respond("my_kid_dream", answer="A vet")
+    deal_who_said_it(ann)
+    card = ann.me()["card"]
+    wrong = next(i for i, n in enumerate(card["choices"]) if n != "Bob")
+    screen = ann.respond("who_said_it", answer=wrong).get_json()["result"]
+    assert (screen["headline"], screen["tone"], screen["quote"], screen["tv"]) == (
+        "Fooled you! 🎭",
+        "miss",
+        "A vet",
+        True,
+    )
+    assert screen["main"] == f"It was Bob, not {card['choices'][wrong]}."
+
+
+@pytest.mark.parametrize(
+    "card_id, answer, headline, main",
+    [
+        ("times_square", "8", "Bullseye! 🎯", "You pointed 8° away from Times Square."),
+        ("times_square", "40", "Off by 40°", "You pointed 40° away from Times Square."),
+        ("stop_clock", "10.62", "Off by 0.62s", "You stopped at 10.62 seconds. The aim was 10."),
+        ("stop_clock", "10.04", "Perfect timing! ⏱️", "You stopped at 10.04 seconds. The aim was 10."),
+    ],
+)
+def test_score_cards_get_a_result_screen(make_player, card_id, answer, headline, main):
+    ann = make_player("Ann")
+    ann.give(card_id)
+    screen = ann.respond(card_id, answer=answer).get_json()["result"]
+    assert (screen["headline"], screen["main"]) == (headline, main)
+
+
+def test_minutes_to_midnight_result_screen(make_player, monkeypatch):
+    monkeypatch.setattr(game, "hours_to_midnight", lambda: 0.5)
+    ann = make_player("Ann")
+    ann.give("t_midnight")
+    screen = ann.respond("t_midnight", answer="25").get_json()["result"]
+    assert (screen["headline"], screen["main"]) == (
+        "So close! ⏳",
+        "You guessed 25. It's 30 minutes to midnight.",
+    )
+
+
+def test_a_shout_out_note_says_tv_once_and_no_bonus(flat, make_player):
+    ann = make_player("Ann")
+    ann.give("times_square")
+    r = ann.respond("times_square", answer="8").get_json()
+    assert r["note"] == "Bullseye! Only 8° off Times Square. You'll be shown on the TV."
+    assert r["result"]["tv"] is True and r["on_tv"] is True
+
+
+def test_plain_cards_say_whether_the_answer_goes_on_the_tv(make_player):
+    ann = make_player("Ann")
+    ann.give("intro")  # has a tv_line
+    r = ann.respond("intro", answer="We both love jazz").get_json()
+    assert r["on_tv"] is True and "result" not in r  # a pop-up, not a result screen
+    ann.give("get_drink")
+    assert ann.respond("get_drink").get_json()["on_tv"] is False

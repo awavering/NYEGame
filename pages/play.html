@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Party Game</title>
 <style>
-  :root { --bg:#12101f; --card:#1f1b36; --ink:#f4f1ff; --dim:#a9a3c9; --accent:#ffcc33; --good:#3ddc97; --bad:#ff6b81;
+  :root { --bg:#12101f; --card:#1f1b36; --ink:#f4f1ff; --dim:#a9a3c9; --accent:#ffcc33; --good:#3ddc97; --bad:#ff6b81; --miss:#ffb347;
           /* Spacing scale: every gap on this page is one of these, so things line up.
              Inside a card, everything is --s3 apart (see .stack below). */
           --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; }
@@ -50,6 +50,7 @@
      it isn't clickable, so no focus ring is needed. */
   #cardtitle:focus { outline:none; }
   .toast { position:fixed; left:50%; top:var(--s4); transform:translateX(-50%); background:var(--good); color:#06281b; font-weight:800; padding:var(--s3) var(--s4); border-radius:12px; z-index:50; max-width:90%; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  .toast.miss { background:var(--miss); color:#2e1a00; } .toast.neutral { background:#3a3562; color:var(--ink); }
   canvas#pad { display:block; width:100%; aspect-ratio:1/1; background:#fff; border-radius:12px; touch-action:none; }
   .sprite { display:block; align-self:center; image-rendering:pixelated; }
   .big-num { font-size:56px; font-weight:900; text-align:center; line-height:1.1; }
@@ -67,6 +68,9 @@
   .pbars { display:flex; flex-direction:column; gap:var(--s2); text-align:left; }
   .pbar { display:grid; grid-template-columns:1fr 1.2fr 2ch; gap:var(--s2); align-items:center; }
   .pbar.mine .plabel { color:var(--accent); font-weight:800; }
+  /* result screens: the headline's colour says how it went */
+  .result.good h2 { color:var(--good); } .result.miss h2 { color:var(--miss); } .result.neutral h2 { color:var(--ink); }
+  .result .main { font-size:18px; font-weight:700; } .result .tv { color:var(--accent); }
   .ptrack { background:#2a2650; border-radius:8px; height:18px; overflow:hidden; }
   .ptrack span { display:block; height:100%; background:var(--accent); border-radius:8px; }
   .ballot button { background:#2a2650; color:var(--ink); border:3px solid transparent; border-radius:12px; padding:var(--s1); font:inherit; cursor:pointer; }
@@ -108,8 +112,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&a
 let pid = localStorage.getItem('pid');
 let me = null;
 let cardKey = '', modalKey = '';
-let pollResult = null;   // a poll card's results, shown right after answering it
-let triviaResult = null; // a trivia card's right answer and fact, shown the same way
+let resultScreen = null; // the result screen after answering a poll, trivia, guess or score card (from the server)
 let dismissedVote = null;
 let clockOffset = 0;       // server time minus phone time
 let timers = [];            // intervals to clean up when the card changes
@@ -120,9 +123,11 @@ async function api(path, opts) {
 }
 const post = (path, body) => api(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
 
-function toast(text) {
+/* A short pop-up at the top. tone: 'good' (green), 'miss' (amber) or 'neutral'
+   (purple). It stays up longer for longer messages: 2.5 to 6 seconds. */
+function toast(text, tone = 'good') {
   const t = document.createElement('div');
-  t.className = 'toast'; t.textContent = text;
+  t.className = 'toast ' + tone; t.textContent = text;
   t.setAttribute('aria-hidden', 'true');   // read out via #announce instead (below)
   document.body.appendChild(t);
   // Screen readers announce changes to #announce. Clearing it first makes the
@@ -130,7 +135,7 @@ function toast(text) {
   const a = $('#announce');
   a.textContent = '';
   setTimeout(() => { a.textContent = text; }, 50);
-  setTimeout(() => t.remove(), 2800);
+  setTimeout(() => t.remove(), Math.min(6000, 2500 + 50 * text.length));
 }
 function setMsg(text) { const m = $('#msg'); if (m) m.textContent = text || ''; }
 
@@ -221,27 +226,24 @@ function drawModal() {
       <h1>${thanks ? 'Thanks for playing!' : 'Happy New Year!'}</h1>
       <p class="hint">You finished with</p><div class="big-num">${me.points}</div>
       <p class="hint">${me.flat_points ? 'tasks done' : 'points'}, in ${place} place. Check the TV for the final scores.</p></div></div>`;
-  } else if (pollResult) {
-    // Straight after answering a poll card: how everyone has voted so far.
-    const r = pollResult;
-    const most = Math.max(1, ...r.bars.map(b => b[1]));
-    const bars = r.bars.map(([opt, n]) => `<div class="pbar${opt === r.mine ? ' mine' : ''}">
+  } else if (resultScreen) {
+    // Straight after answering: how it went (see result_screen() in app.py).
+    const r = resultScreen;
+    key = 'result' + r.cat + r.headline + (r.main || '') + (r.stat || '');
+    let bars = '';
+    if (r.bars) {   // a poll's tally, their pick marked
+      const most = Math.max(1, ...r.bars.map(b => b[1]));
+      bars = `<div class="pbars">${r.bars.map(([opt, n]) => `<div class="pbar${opt === r.mine ? ' mine' : ''}">
         <span class="plabel">${esc(opt)}${opt === r.mine ? ' ✓' : ''}</span>
-        <span class="ptrack"><span style="width:${100 * n / most}%"></span></span><b>${n}</b></div>`).join('');
-    key = 'pollres' + r.question + r.total;
-    html = `<div class="modal"><div class="card"><div class="cat">Poll · so far</div>
-      <h2>${esc(r.question)}</h2><div class="pbars">${bars}</div>
-      <p class="small">${r.total} vote${r.total === 1 ? '' : 's'} so far. Results will be shown on the TV.</p>
-      <button class="big" id="pnext">Next task</button></div></div>`;
-  } else if (triviaResult) {
-    // Straight after answering a trivia card: right or wrong, the answer, and a fact.
-    const r = triviaResult;
-    key = 'pollres-trivia' + r.question;   // "pollres" so the Next button works the same way
-    html = `<div class="modal"><div class="card"><div class="cat">Trivia</div>
-      <h2>${r.right ? 'Right! ✅' : 'Not quite ❌'}</h2>
-      <p>${esc(r.question)} <b>${esc(r.answer)}</b></p>
-      ${r.fact ? `<p class="hint">${esc(r.fact)}</p>` : ''}
-      <p class="small">${r.got_it} of ${r.tried} guest${r.tried === 1 ? '' : 's'} got it right so far.</p>
+        <span class="ptrack"><span style="width:${100 * n / most}%"></span></span><b>${n}</b></div>`).join('')}</div>`;
+    }
+    html = `<div class="modal"><div class="card result ${esc(r.tone)}"><div class="cat">${esc(r.cat)}</div>
+      <h2>${esc(r.headline)}</h2>
+      ${r.quote ? `<p class="quote">“${esc(r.quote)}”</p>` : ''}${bars}
+      ${r.main ? `<p class="main">${esc(r.main)}</p>` : ''}
+      ${r.detail ? `<p class="hint">${esc(r.detail)}</p>` : ''}
+      ${r.stat ? `<p class="small">${esc(r.stat)}</p>` : ''}
+      ${r.tv_note || r.tv ? `<p class="small tv">📺 ${esc(r.tv_note || 'You\'ll be shown on the TV.')}</p>` : ''}
       <button class="big" id="pnext">Next task</button></div></div>`;
   } else if (me.vote && dismissedVote !== me.vote.id) {
     // Best-of vote. The key includes their pick, so it redraws when they change it.
@@ -263,8 +265,8 @@ function drawModal() {
   }
   if (key === modalKey) return;
   modalKey = key; el.innerHTML = html;
-  if (key.startsWith('pollres')) {
-    $('#pnext').onclick = () => { pollResult = triviaResult = null; drawModal(); };
+  if (key.startsWith('result')) {
+    $('#pnext').onclick = () => { resultScreen = null; drawModal(); };
     $('#pnext').focus();
   }
   if (key.startsWith('vote')) {
@@ -321,9 +323,9 @@ async function respond(action, answer, extra = {}) {
 }
 function afterAnswer(r, action) {
   if (r.error) { setMsg(r.error); return; }
-  if (action === 'decline') toast('Skipped. Here\'s a new task.');
-  else if (r.trivia) { /* the trivia result screen says it all */ }
-  else if (me.flat_points) toast(r.note || 'Done! ✅');   // every task is 1, so no "+1" to show
+  if (action === 'decline') toast('Skipped. Here\'s a new task.', 'neutral');
+  else if (r.result) { resultScreen = r.result; drawModal(); }   // a result screen says it all: no pop-up too
+  else if (me.flat_points) toast(r.note || (r.on_tv ? 'Done! It will be shown on the TV.' : 'Done! ✅'));   // every task is 1, so no "+1" to show
   else toast(r.note ? r.note + (r.points_earned ? '  +' + r.points_earned : '') : '+' + r.points_earned + ' points!');
   refresh();
 }
@@ -740,10 +742,8 @@ function cardPoll(c, body) {
     buttons.forEach(x => x.disabled = true);   // one tap, one vote
     const answer = c.options[+b.dataset.i];
     const r = await respond('done', answer);
-    if (r.error) { buttons.forEach(x => x.disabled = false); return; }
-    if (r.trivia) triviaResult = r.trivia;
-    else pollResult = { ...r.poll, mine: answer };
-    drawModal();
+    if (r.error) buttons.forEach(x => x.disabled = false);
+    // Otherwise respond() has already shown the result screen.
   });
 }
 
