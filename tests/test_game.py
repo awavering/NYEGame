@@ -361,7 +361,14 @@ def test_two_games_on_one_day_get_separate_archive_folders(client, make_player, 
 # ---------------------------------------------------------------- skipping, starter and once cards
 
 
-def test_skipping_twice_in_a_row_has_to_wait(make_player):
+def with_skip_wait(monkeypatch, seconds=20):
+    """The party has no skip wait; these tests turn it back on."""
+    real = game.settings
+    monkeypatch.setattr(game, "settings", lambda: {**real(), "skip_wait_seconds": seconds})
+
+
+def test_skipping_twice_in_a_row_has_to_wait(make_player, monkeypatch):
+    with_skip_wait(monkeypatch)
     ann = make_player()
     ann.give("duplo")
     assert ann.respond("duplo", "decline").status_code == 200  # the first skip is free
@@ -373,7 +380,8 @@ def test_skipping_twice_in_a_row_has_to_wait(make_player):
     assert ann.respond(me["card"]["id"], "decline").status_code == 200
 
 
-def test_doing_a_card_ends_the_skip_wait(make_player):
+def test_doing_a_card_ends_the_skip_wait(make_player, monkeypatch):
+    with_skip_wait(monkeypatch)
     ann = make_player()
     ann.give("duplo")
     ann.respond("duplo", "decline")
@@ -382,10 +390,11 @@ def test_doing_a_card_ends_the_skip_wait(make_player):
     assert ann.me()["skip_wait"] == 0
 
 
-def test_skip_wait_can_be_turned_off(make_player, monkeypatch):
-    monkeypatch.setattr(game, "settings", lambda: {"skip_wait_seconds": 0})
+def test_the_party_allows_unlimited_skips(make_player):
+    assert game.settings()["skip_wait_seconds"] == 0  # cards.json, as set for the party
     ann = make_player()
-    for _ in range(3):
+    for _ in range(10):
+        assert ann.me()["skip_wait"] == 0
         assert ann.respond(ann.me()["card"]["id"], "decline").status_code == 200
 
 
