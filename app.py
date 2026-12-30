@@ -736,7 +736,7 @@ def public_card(p):
         "target_seconds": card.get("target_seconds"),
         "hide_after": card.get("hide_after"),
         "hashtag": card.get("hashtag"),  # turn the answer into a #Hashtag
-        "options": card.get("options"),  # poll cards: the buttons to pick from
+        "options": card.get("options"),  # poll and trivia cards: the buttons to pick from
         "started_at": cur.get("started_at"),
     }
     if card["type"] == "timer" and cur.get("started_at"):
@@ -1223,6 +1223,37 @@ def api_respond():
                 save()
             # The phone shows the results so far straight after answering.
             result["poll"] = {"question": card["prompt"], **tally}
+            return jsonify(result)
+
+        if t == "trivia":
+            # The phone sends the option tapped, word for word.
+            if answer not in card["options"]:
+                return jsonify({"error": "Tap one of the answers."}), 400
+            right = answer == card["answer"]
+            # A wrong answer still finishes the card (it counts as played) but,
+            # without flat points, earns nothing, like a wrong "Who said it?" guess.
+            result = finish(
+                pid,
+                card,
+                "done",
+                answer=answer,
+                bonus=0 if right else -card.get("points", 1),
+                note="Right!" if right else f"Not quite: it's {card['answer']}.",
+            )
+            # How tonight's guests did on this one (this answer included), for the phone.
+            tries = [
+                h
+                for h in state["history"]
+                if h["card_id"] == card["id"] and h["result"] == "done" and h["pid"] in state["players"]
+            ]
+            result["trivia"] = {
+                "question": card["prompt"],
+                "right": right,
+                "answer": card["answer"],
+                "fact": card.get("fact", ""),
+                "got_it": sum(1 for h in tries if h["answer"] == card["answer"]),
+                "tried": len(tries),
+            }
             return jsonify(result)
 
         if t in ("text", "number", "gforce"):

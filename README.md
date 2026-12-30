@@ -42,6 +42,7 @@ picture from `pages/assets/` above the prompt.
 | `haiku` | three lines with the 5-7-5 rules, a live (rough) syllable count per line, and a warning if a line looks off; they can send it anyway |
 | `who_said_it` | another guest's answer and a button per name; guess who wrote it (set `from`). If the quoted card has a `"quiz"` sentence, such as `"Who's never going to eat {answer}?"`, the answer is turned into that question ("Who's never going to eat olives?"). Add `"quiz_lowercase": true` when the answer sits mid-sentence and usually isn't a name. Without a `quiz`, the card's own prompt is used, where `{asked}` is the question the guest answered. Short word limits on the quoted cards keep the questions readable |
 | `poll` | a button per answer in `"options"` (2 to 6, up to 30 characters each). After tapping one, the phone shows how everyone has voted so far, and every 3rd answer puts the tally on the TV (no names) |
+| `trivia` | a button per answer in `"options"`, with the right one in `"answer"` (word for word) and a one-sentence `"fact"`. After tapping, the phone says right or wrong, shows the answer and the fact, and how many guests got it right. A wrong answer still finishes the card; without flat points it earns 0 |
 
 After editing, run `python tools/check_cards.py` to catch mistakes (duplicate ids, a missing
 setting, a typo in a card type). The server runs the same check on every save and, if

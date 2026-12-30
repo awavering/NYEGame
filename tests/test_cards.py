@@ -128,7 +128,7 @@ def edited(mutate):
         ),
         (lambda d: d["settings"].update(skip_wait_seconds=-5), '"skip_wait_seconds" must be a number'),
         (lambda d: d.update(cards=[]), "non-empty list"),
-        (lambda d: d["cards"][0].update(type="poll", options=["Only one"]), "poll cards need"),
+        (lambda d: d["cards"][0].update(type="poll", options=["Only one"]), "poll and trivia cards need"),
         (
             lambda d: d["cards"][0].update(prompt="Who said {asked}?"),
             "{asked} only works on who_said_it cards",
@@ -143,10 +143,18 @@ def edited(mutate):
         ),
         (lambda d: d["cards"][0].update(type="text", quiz_lowercase=True), '"quiz_lowercase" must be'),
         (lambda d: d["cards"][0].update(paused="yes"), '"paused" must be true or false'),
-        (lambda d: d["cards"][0].update(type="poll"), "poll cards need"),
+        (lambda d: d["cards"][0].update(type="poll"), "poll and trivia cards need"),
         (lambda d: d["cards"][0].update(type="poll", options=["Yes", "x" * 31]), "up to 30 characters"),
-        (lambda d: d["cards"][0].update(type="text", options=["A", "B"]), "only poll cards have options"),
+        (
+            lambda d: d["cards"][0].update(type="text", options=["A", "B"]),
+            "only poll and trivia cards have options",
+        ),
         (lambda d: d["cards"][0].update(type="poll", options=["Yes", "yes "]), "are the same"),
+        (
+            lambda d: d["cards"][0].update(type="trivia", options=["A", "B"], answer="C", fact="F"),
+            'need an "answer" that is one of the "options"',
+        ),
+        (lambda d: d["cards"][0].update(type="trivia", options=["A", "B"], answer="A"), 'need a "fact"'),
     ],
 )
 def test_checker_catches_mistakes(mutate, expected):

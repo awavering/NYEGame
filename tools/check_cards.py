@@ -34,6 +34,7 @@ CARD_TYPES = {
     "face_down",
     "stop_clock",
     "poll",
+    "trivia",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
@@ -210,23 +211,30 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         sources = card.get("from")
         if not isinstance(sources, list) or not sources or not all(isinstance(s, str) for s in sources):
             errors.append(f'{where}: who_said_it needs "from": a list of text card ids to quote.')
-    if ctype == "poll" or "options" in card:
+    if ctype in ("poll", "trivia") or "options" in card:
         # "options": the answers to tap, e.g. ["Kiss", "Hug", "High-five"].
         opts = card.get("options")
         low, high = POLL_OPTIONS
         ok = (
-            ctype == "poll"
+            ctype in ("poll", "trivia")
             and isinstance(opts, list)
             and low <= len(opts) <= high
             and all(isinstance(o, str) and o.strip() and len(o) <= POLL_OPTION_CHARS for o in opts)
         )
         if not ok:
             errors.append(
-                f'{where}: poll cards need "options": {low} to {high} answers, each up to {POLL_OPTION_CHARS} characters'
-                " (and only poll cards have options)."
+                f'{where}: poll and trivia cards need "options": {low} to {high} answers, each up to'
+                f" {POLL_OPTION_CHARS} characters (and only poll and trivia cards have options)."
             )
         elif len(set(o.strip().lower() for o in opts)) < len(opts):
-            errors.append(f"{where}: two of the poll options are the same.")
+            errors.append(f"{where}: two of the options are the same.")
+        elif ctype == "trivia" and card.get("answer") not in opts:
+            # "answer": the right one, written exactly as in "options".
+            errors.append(
+                f'{where}: trivia cards need an "answer" that is one of the "options", word for word.'
+            )
+    if ctype == "trivia" and not (isinstance(card.get("fact"), str) and card["fact"].strip()):
+        errors.append(f'{where}: trivia cards need a "fact": one sentence shown after answering.')
     if ctype == "timer" and (not _is_number(card.get("minutes")) or card["minutes"] <= 0):
         errors.append(f'{where}: timer needs "minutes" greater than 0.')
     if ctype == "photo" and "camera" in card and card["camera"] not in CAMERAS:

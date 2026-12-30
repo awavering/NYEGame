@@ -109,6 +109,7 @@ let pid = localStorage.getItem('pid');
 let me = null;
 let cardKey = '', modalKey = '';
 let pollResult = null;   // a poll card's results, shown right after answering it
+let triviaResult = null; // a trivia card's right answer and fact, shown the same way
 let dismissedVote = null;
 let clockOffset = 0;       // server time minus phone time
 let timers = [];            // intervals to clean up when the card changes
@@ -232,6 +233,16 @@ function drawModal() {
       <h2>${esc(r.question)}</h2><div class="pbars">${bars}</div>
       <p class="small">${r.total} vote${r.total === 1 ? '' : 's'} so far. Results will be shown on the TV.</p>
       <button class="big" id="pnext">Next task</button></div></div>`;
+  } else if (triviaResult) {
+    // Straight after answering a trivia card: right or wrong, the answer, and a fact.
+    const r = triviaResult;
+    key = 'pollres-trivia' + r.question;   // "pollres" so the Next button works the same way
+    html = `<div class="modal"><div class="card"><div class="cat">Trivia</div>
+      <h2>${r.right ? 'Right! ✅' : 'Not quite ❌'}</h2>
+      <p>${esc(r.question)} <b>${esc(r.answer)}</b></p>
+      ${r.fact ? `<p class="hint">${esc(r.fact)}</p>` : ''}
+      <p class="small">${r.got_it} of ${r.tried} guest${r.tried === 1 ? '' : 's'} got it right so far.</p>
+      <button class="big" id="pnext">Next task</button></div></div>`;
   } else if (me.vote && dismissedVote !== me.vote.id) {
     // Best-of vote. The key includes their pick, so it redraws when they change it.
     const v = me.vote;
@@ -253,7 +264,7 @@ function drawModal() {
   if (key === modalKey) return;
   modalKey = key; el.innerHTML = html;
   if (key.startsWith('pollres')) {
-    $('#pnext').onclick = () => { pollResult = null; drawModal(); };
+    $('#pnext').onclick = () => { pollResult = triviaResult = null; drawModal(); };
     $('#pnext').focus();
   }
   if (key.startsWith('vote')) {
@@ -296,7 +307,7 @@ function drawCard() {
      timer: cardTimer, gforce: cardGforce,
      who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass,
      tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock,
-     poll: cardPoll }[c.type] || cardConfirm)(c, body);
+     poll: cardPoll, trivia: cardPoll }[c.type] || cardConfirm)(c, body);
   // Move focus to the new card's title, so a screen reader reads the new task
   // instead of staying on the button that was just pressed (which is gone).
   $('#cardtitle').focus({ preventScroll: true });
@@ -311,6 +322,7 @@ async function respond(action, answer, extra = {}) {
 function afterAnswer(r, action) {
   if (r.error) { setMsg(r.error); return; }
   if (action === 'decline') toast('Skipped. Here\'s a new task.');
+  else if (r.trivia) { /* the trivia result screen says it all */ }
   else if (me.flat_points) toast(r.note || 'Done! ✅');   // every task is 1, so no "+1" to show
   else toast(r.note ? r.note + (r.points_earned ? '  +' + r.points_earned : '') : '+' + r.points_earned + ' points!');
   refresh();
@@ -719,7 +731,8 @@ function cardWhoSaidIt(c, body) {
   });
 }
 
-/* poll: tap one answer, then see how everyone voted (drawModal shows pollResult) */
+/* poll and trivia: tap one answer, then see how everyone voted (poll) or
+   whether you were right (trivia). drawModal shows the result. */
 function cardPoll(c, body) {
   body.innerHTML = `<div class="opts">${c.options.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join('')}</div>`;
   const buttons = body.querySelectorAll('.opts button');
@@ -728,7 +741,8 @@ function cardPoll(c, body) {
     const answer = c.options[+b.dataset.i];
     const r = await respond('done', answer);
     if (r.error) { buttons.forEach(x => x.disabled = false); return; }
-    pollResult = { ...r.poll, mine: answer };
+    if (r.trivia) triviaResult = r.trivia;
+    else pollResult = { ...r.poll, mine: answer };
     drawModal();
   });
 }

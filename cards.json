@@ -290,6 +290,48 @@
     { "id": "poll_jan1", "category": "Poll", "type": "poll", "points": 1,
       "prompt": "New Year's Day plan?",
       "options": ["Brunch", "Polar plunge", "Couch all day", "Back at it"],
-      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." }
+      "hint": "Tap one to see how everyone voted. Results will be shown on the TV." },
+
+    { "id": "trivia_ball_year", "category": "Trivia", "type": "trivia", "points": 1,
+      "prompt": "When did the first ball drop in Times Square?",
+      "options": ["1904", "1907", "1925", "1952"],
+      "answer": "1907",
+      "fact": "That first ball was iron and wood, weighed about 700 pounds and was lit by 100 light bulbs.",
+      "hint": "Tap your answer to find out if you're right." },
+
+    { "id": "trivia_ball_skip", "category": "Trivia", "type": "trivia", "points": 1,
+      "prompt": "Which two years did the Times Square ball not drop?",
+      "options": ["1918 and 1919", "1929 and 1930", "1942 and 1943", "2020 and 2021"],
+      "answer": "1942 and 1943",
+      "fact": "Wartime dim-outs in New York kept the ball dark during World War II.",
+      "hint": "Tap your answer to find out if you're right." },
+
+    { "id": "trivia_auld_lang", "category": "Trivia", "type": "trivia", "points": 1,
+      "prompt": "What does \"auld lang syne\" mean, word for word?",
+      "options": ["Old long since", "Happy new year", "Raise a glass", "Farewell, old friend"],
+      "answer": "Old long since",
+      "fact": "It's Scots. Robert Burns wrote the song down in 1788 from an older folk tune.",
+      "hint": "Tap your answer to find out if you're right." },
+
+    { "id": "trivia_first_place", "category": "Trivia", "type": "trivia", "points": 1,
+      "prompt": "Where does the new year arrive first?",
+      "options": ["New Zealand", "Japan", "Kiribati", "Fiji"],
+      "answer": "Kiribati",
+      "fact": "Kiribati's Line Islands are on UTC+14, the earliest time zone on Earth, 19 hours ahead of New York.",
+      "hint": "Tap your answer to find out if you're right." },
+
+    { "id": "trivia_spain", "category": "Trivia", "type": "trivia", "points": 1,
+      "prompt": "What do people in Spain eat at the stroke of midnight?",
+      "options": ["12 grapes", "12 olives", "12 almonds", "12 churros"],
+      "answer": "12 grapes",
+      "fact": "One grape for each chime of the clock, each one standing for a month of the new year.",
+      "hint": "Tap your answer to find out if you're right." },
+
+    { "id": "trivia_january", "category": "Trivia", "type": "trivia", "points": 1,
+      "prompt": "January is named after which Roman god?",
+      "options": ["Jupiter", "Janus", "Juno", "Mars"],
+      "answer": "Janus",
+      "fact": "Janus had two faces, one looking back and one looking ahead. Julius Caesar made January 1 New Year's Day in 45 BC.",
+      "hint": "Tap your answer to find out if you're right." }
   ]
 }
