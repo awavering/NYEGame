@@ -35,6 +35,7 @@ CARD_TYPES = {
     "stop_clock",
     "poll",
     "trivia",
+    "best_of",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
@@ -312,6 +313,24 @@ def validate(data, assets_dir=None):
                 )
 
     for i, card in enumerate(cards):
+        if not isinstance(card, dict) or card.get("type") != "best_of":
+            continue
+        # A vote card: "of" is the card whose photos or haikus it votes on,
+        # "label" finishes "Best ..." (e.g. "selfie").
+        of = card.get("of")
+        if of not in types_by_id:
+            errors.append(f'card #{i + 1}: vote cards need "of": the id of a photo, drawing or haiku card.')
+        elif types_by_id[of] not in ("photo", "draw", "haiku"):
+            errors.append(f'card #{i + 1}: "of" names "{of}", which is not a photo, drawing or haiku card.')
+        if not (isinstance(card.get("label"), str) and card["label"].strip()):
+            errors.append(
+                f'card #{i + 1}: vote cards need a "label", like "selfie" (shown as "Best selfie").'
+            )
+        for key in ("min_entries", "show"):
+            if key in card and (not isinstance(card[key], int) or card[key] < 2):
+                errors.append(f'card #{i + 1}: "{key}" must be a whole number, 2 or more.')
+
+    for i, card in enumerate(cards):
         if not isinstance(card, dict) or card.get("grade") != "average_answer":
             continue
         of = card.get("of")
@@ -323,16 +342,14 @@ def validate(data, assets_dir=None):
     for key in (
         "skip_wait_seconds",
         "tv_photo_limit",
-        "auto_vote_minutes",
-        "auto_vote_open_minutes",
     ):
         if key in settings and (not _is_number(settings[key]) or settings[key] < 0):
             errors.append(f'settings: "{key}" must be a number, 0 or more.')
-    start_at, open_for = settings.get("auto_vote_minutes", 30), settings.get("auto_vote_open_minutes", 10)
-    if _is_number(start_at) and _is_number(open_for) and start_at and open_for > start_at:
-        errors.append(
-            'settings: "auto_vote_open_minutes" is longer than "auto_vote_minutes", so the vote would run past midnight.'
-        )
+    for key in ("auto_vote_minutes", "auto_vote_open_minutes"):
+        if key in settings:
+            warnings.append(
+                f'settings: "{key}" is no longer used: votes are vote cards now (type "best_of").'
+            )
     if "flat_points" in settings and not isinstance(settings["flat_points"], bool):
         errors.append('settings: "flat_points" must be true or false.')
     if cards and not any(isinstance(c, dict) and c.get("starter") for c in cards):

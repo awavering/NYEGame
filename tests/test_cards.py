@@ -98,10 +98,6 @@ def edited(mutate):
             'compass needs "target"',
         ),
         (
-            lambda d: d["settings"].update(auto_vote_minutes=10, auto_vote_open_minutes=15),
-            "would run past midnight",
-        ),
-        (
             lambda d: next(c for c in d["cards"] if c["id"] == "my_talent").update(
                 tv_line="{name}: {answer}"
             ),
@@ -143,6 +139,12 @@ def edited(mutate):
         ),
         (lambda d: d["cards"][0].update(type="text", quiz_lowercase=True), '"quiz_lowercase" must be'),
         (lambda d: d["cards"][0].update(paused="yes"), '"paused" must be true or false'),
+        (lambda d: d["cards"][0].update(type="best_of", label="x"), 'vote cards need "of"'),
+        (
+            lambda d: d["cards"][0].update(type="best_of", of="intro", label="x"),
+            "not a photo, drawing or haiku card",
+        ),
+        (lambda d: d["cards"][0].update(type="best_of", of="selfie"), 'vote cards need a "label"'),
         (lambda d: d["cards"][0].update(type="poll"), "poll and trivia cards need"),
         (lambda d: d["cards"][0].update(type="poll", options=["Yes", "x" * 31]), "up to 30 characters"),
         (

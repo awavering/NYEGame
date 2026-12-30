@@ -6,9 +6,7 @@
     "albert_handle": "@albert-wavering",
     "approve_photos": false,
     "tv_photo_limit": 8,
-    "skip_wait_seconds": 0,
-    "auto_vote_minutes": 30,
-    "auto_vote_open_minutes": 10
+    "skip_wait_seconds": 0
   },
 
   "draw_things": [
@@ -332,6 +330,36 @@
       "options": ["Jupiter", "Janus", "Juno", "Mars"],
       "answer": "Janus",
       "fact": "Janus had two faces, one looking back and one looking ahead. Julius Caesar made January 1 New Year's Day in 45 BC.",
-      "hint": "Tap your answer to find out if you're right." }
+      "hint": "Tap your answer to find out if you're right." },
+
+    { "id": "vote_selfie", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "selfie", "label": "selfie",
+      "prompt": "Vote for the best selfie",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
+    { "id": "vote_bobby_kaitlin", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "bobby_kaitlin", "label": "photo of Bobby or Kaitlin",
+      "prompt": "Vote for the best photo of Bobby or Kaitlin",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
+    { "id": "vote_camera_roll", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "camera_roll", "label": "chaotic camera roll photo",
+      "prompt": "Vote for the most chaotic camera roll photo",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
+    { "id": "vote_crowd", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "crowd", "label": "crowd shot",
+      "prompt": "Vote for the best crowd shot",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
+    { "id": "vote_draw", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "draw", "label": "drawing",
+      "prompt": "Vote for the best drawing",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
+    { "id": "vote_haiku", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "haiku", "label": "haiku",
+      "prompt": "Vote for the best haiku",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." }
   ]
 }

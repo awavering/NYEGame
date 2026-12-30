@@ -43,6 +43,7 @@ picture from `pages/assets/` above the prompt.
 | `who_said_it` | another guest's answer and a button per name; guess who wrote it (set `from`). If the quoted card has a `"quiz"` sentence, such as `"Who's never going to eat {answer}?"`, the answer is turned into that question ("Who's never going to eat olives?"). Add `"quiz_lowercase": true` when the answer sits mid-sentence and usually isn't a name. Without a `quiz`, the card's own prompt is used, where `{asked}` is the question the guest answered. Short word limits on the quoted cards keep the questions readable |
 | `poll` | a button per answer in `"options"` (2 to 6, up to 30 characters each). After tapping one, the phone shows how everyone has voted so far, and every 3rd answer puts the tally on the TV (no names) |
 | `trivia` | a button per answer in `"options"`, with the right one in `"answer"` (word for word) and a one-sentence `"fact"`. After tapping, the phone says right or wrong, shows the answer and the fact, and how many guests got it right. A wrong answer still finishes the card; without flat points it earns 0 |
+| `best_of` | a vote card: 4 photos (or haikus) from one category, without names; tap the best. `"of"` is the card the entries come from (a photo, drawing or haiku card) and `"label"` finishes "Best …" (e.g. `"selfie"`). It's only dealt once the category has `"min_entries"` (default 4) that aren't the guest's own; `"show"` (default 4) is how many are on the card. Votes add up all night: photo captions on the TV show their votes ("🏆 5 votes · leading"), and the finale shows each category's winner, who gets +1 |
 
 After editing, run `python tools/check_cards.py` to catch mistakes (duplicate ids, a missing
 setting, a typo in a card type). The server runs the same check on every save and, if
@@ -124,21 +125,13 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 ## Host page
 
 - **Party pulse** (top of the page): tasks done in the last 10 minutes with a one-hour trend
-  (a dip is a good moment for a vote), how many phones are active right now
+  how many phones are active right now
   out of everyone who joined, guests stuck on the same card for 20+ minutes, cards skipped more
   often than done (cut them from `cards.json` mid-party if you like), and a count of answers
   turned away, failed uploads and server errors. The **All prompts** page shows each card's
   typical time to finish and the reasons answers were turned away (e.g. "That's 7 words. Trim
   it to 5." 12×), a sign the wording confuses people. What guests typed is never logged.
-- **Vote: best of the night**: "Vote: best photo" or "Vote: best haiku" puts a ballot on every
-  phone (up to the 24 newest photos on the TV, or tonight's haikus without names). Nobody can
-  vote for their own, and they can change their vote until you close it. The TV shows how many
-  have voted (not who's ahead). **Close vote & show winner** gives the winner +1 (ties all
-  win) and shows them on the TV with confetti for 30 seconds.
-  **It starts by itself 30 minutes before midnight** (best photo, or best haiku if there aren't
-  two photos) and closes 10 minutes later. Change it with `auto_vote_minutes` (0 turns it off)
-  and `auto_vote_open_minutes` in the settings of `cards.json`. It won't
-  interrupt a vote you started yourself, and it isn't started late if the server was down.
+- **Vote cards**: each category's entries, votes and current leader (see Vote cards below).
 - **Midnight**: happens by itself. In the last minute the TV shows a giant countdown, then
   the finale: final scores (tied players share a medal), confetti, and a slideshow of the
   night's photos. Phones show each guest's score and place. "Finale off" resumes the game.
@@ -163,7 +156,7 @@ such as `"dog.png"`, shown on the TV when someone gives it a caption: see Mascot
 
 ## Scoring
 
-Completing a card earns its `points`. Skipping earns 0. Winning the vote earns 1,
+Completing a card earns its `points`. Skipping earns 0. Winning a vote card category earns 1 (at the finale),
 a midnight guess within 10 minutes +2.
 
 **Flat points (on for the party):** `"flat_points": true` in the settings makes every task
@@ -171,7 +164,7 @@ worth 1 point, so the score is simply how many tasks someone has done, and phone
 instead of "points". Each card's own `points` and every bonus are ignored. A great result
 (a compass bullseye, a perfect stop-the-clock, guessing before asking, a smooth champagne
 carry, a close guess at the average age or minutes to midnight) gets a shout-out on the TV
-instead. Winning the vote still earns 1 (on top of the big TV reveal). Set it to `false` to
+instead. Winning a vote card category still earns 1 (on top of the finale reveal). Set it to `false` to
 go back to the points below.
 
 Without flat points, points should match effort. Text answers and "Done" buttons can't be

@@ -17,9 +17,9 @@ Map of this file (top to bottom):
   Time         hours_to_midnight() / current_phase() drive card weights
   Dealing      pick_card() chooses the next card, finish() records the result
   Pages + QR   the HTML pages and generated QR images
-  Player API   what phones call (/api/me, /api/card/*, /api/vote, ...)
+  Player API   what phones call (/api/me, /api/card/*, ...)
   TV API       /api/tv: everything the big screen shows, in one response
-  Host API     /api/host/*: votes, finale, photo hiding, players
+  Host API     /api/host/*: finale, photo hiding, players
                (the midnight finale also switches itself on: check_midnight())
 
 Adding a card type (full checklist in DEVELOPMENT.md):
@@ -168,10 +168,7 @@ def fresh_state():
         # Things worth showing on the TV besides photos: haikus, card answers
         # with a "tv_line", "Who said it?" results, streaks. See add_moment().
         "tv_moments": [],
-        "vote": None,  # the current "best of the night" vote; see start_vote()
-        "vote_log": [],  # finished votes with their results, for the archive
-        "auto_vote_done": False,  # the automatic vote before midnight has been started (or skipped)
-        "auto_vote_id": None,  # id of that vote, so only it gets closed automatically
+        "best_of_awarded": False,  # the vote cards' winners got their point (when the finale started)
         # Things that went wrong, counted (never the answers themselves), for the
         # host page: see count_problem() and note_refusals().
         "problems": {"refused": {}, "upload_failed": {}, "server_errors": 0},
@@ -318,12 +315,15 @@ def party_stats(game):
     for h in done:
         if h["card_id"]:
             by_card[h["prompt"]] = by_card.get(h["prompt"], 0) + 1
-    votes = game.get("vote_log", []) + ([game["vote"]] if game.get("vote") else [])
+    # Votes: vote cards played, plus (in games from before vote cards) the old best-of votes.
+    old_votes = game.get("vote_log", []) + ([game["vote"]] if game.get("vote") else [])
+    votes = sum(len(v["votes"]) for v in old_votes)
+    votes += sum(1 for h in done if (card_by_id(h["card_id"]) or {}).get("type") == "best_of")
     return {
         "tasks": len(done),
         "photos": len(game["photos"]),
         "haikus": sum(1 for h in done if (card_by_id(h["card_id"]) or {}).get("type") == "haiku"),
-        "votes": sum(len(v["votes"]) for v in votes),
+        "votes": votes,
         "busiest_hour": hour_label(busiest) if busiest is not None else None,
         "busiest_hour_tasks": by_hour.get(busiest, 0),
         "top_card": max(by_card, key=by_card.get) if by_card else None,
@@ -486,7 +486,7 @@ def check_midnight():
     if not state["midnight_done"] and hours_to_midnight() <= 0:
         state["midnight_done"] = True
         if not state["finale"]:
-            state["finale"] = "midnight"
+            start_finale("midnight")
         save()
 
 
@@ -530,6 +530,15 @@ def pick_card(pid, first=False):
             if quote:
                 quotes[c["id"]] = quote
     pool = [c for c in pool if c["type"] != "who_said_it" or c["id"] in quotes]
+    # A vote card ("vote for the best selfie") waits until its category has
+    # enough entries that aren't this guest's own; then it shows a random few.
+    ballots = {}
+    for c in pool:
+        if c["type"] == "best_of":
+            others = [e for e in best_of_entries(c["of"]) if e["pid"] != pid]
+            if len(others) >= c.get("min_entries", BEST_OF_MIN):
+                ballots[c["id"]] = random.sample(others, min(len(others), c.get("show", BEST_OF_SHOWN)))
+    pool = [c for c in pool if c["type"] != "best_of" or c["id"] in ballots]
     # A "guess the average" card waits until enough guests have answered the
     # card it averages (e.g. 10 ages), so the average means something.
     pool = [
@@ -571,6 +580,11 @@ def pick_card(pid, first=False):
         # Remember which answer this guest was shown, so they never get the
         # same quote twice (even if they skip it).
         p.setdefault("quotes_seen", []).append(extra["history_index"])
+    if card["type"] == "best_of":
+        # Names stay on the server, so guests vote for the entry, not the person.
+        extra = {
+            "entries": [{k: e[k] for k in ("key", "url", "lines") if k in e} for e in ballots[card["id"]]]
+        }
     p["current"] = {"card_id": card["id"], "assigned_at": time.time(), "started_at": None, "extra": extra}
     state["assigned"][card["id"]] = state["assigned"].get(card["id"], 0) + 1
     return p["current"]
@@ -741,6 +755,11 @@ def public_card(p):
     }
     if card["type"] == "timer" and cur.get("started_at"):
         out["ready_at"] = cur["started_at"] + card["minutes"] * 60
+    if card["type"] == "best_of":
+        # The photos or haikus to pick from (their keys stay on the server).
+        out["entries"] = [
+            {k: e[k] for k in ("url", "lines") if k in e} for e in cur.get("extra", {}).get("entries", [])
+        ]
     if card["type"] == "who_said_it":
         extra = cur.get("extra", {})
         # Only the quote and the names. "author" (the right answer) stays on the server.
@@ -803,7 +822,7 @@ def tv_line(card, name, answer):
 def flat_points():
     """True when every task counts 1 point ("flat_points" in cards.json settings).
     Then a card's own "points" and every bonus are ignored; a great result
-    (a bullseye, a perfect stop, winning the vote) gets a TV shout-out instead."""
+    (a bullseye, a perfect stop, a vote card win) gets a TV shout-out instead."""
     return bool(settings().get("flat_points"))
 
 
@@ -897,7 +916,7 @@ def result_screen(cat, headline, main="", detail="", stat="", tone="good", **ext
 
 
 def add_event(pid, text, points):
-    """Award points that are not tied to a card (today: winning the vote).
+    """Award points that are not tied to a card (today: winning a vote card category, at the finale).
     It goes in the history, so the ticker shows it too."""
     p = state["players"][pid]
     p["points"] += points
@@ -1096,7 +1115,6 @@ def api_me():
         # (Not saved on its own: it rides along with the next save.)
         p["last_seen"] = time.time()
         check_midnight()
-        check_auto_vote()
         ensure_current(p, pid)
         # Place on the leaderboard (ties share a place), for the finale screen.
         rank = 1 + sum(1 for other in state["players"].values() if other["points"] > p["points"])
@@ -1106,7 +1124,6 @@ def api_me():
                 "points": p["points"],
                 "card": None if state["finale"] else public_card(p),
                 "flat_points": flat_points(),  # every task 1 point: the phone says "tasks"
-                "vote": vote_view_for(pid),
                 "finale": bool(state["finale"]),
                 "finale_kind": finale_kind(),
                 "rank": rank,
@@ -1281,6 +1298,26 @@ def api_respond():
                 save()
             result["poll"] = {"question": card["prompt"], **tally}  # the tally on its own
             return jsonify(result)
+
+        if t == "best_of":
+            # The phone sends the position of the entry tapped (0, 1, 2...).
+            entries = (cur.get("extra") or {}).get("entries", [])
+            try:
+                pick = int(answer)
+            except (TypeError, ValueError):
+                pick = -1
+            if not 0 <= pick < len(entries):
+                return jsonify({"error": "Tap the one you like best."}), 400
+            key = entries[pick]["key"]
+            votes = best_of_votes(card).get(key, 0) + 1  # this vote included
+            screen = result_screen(
+                f"Best {card['label']}",
+                "Vote counted! 🗳️",
+                main=f"That one has {votes} vote{'s' if votes > 1 else ''} so far.",
+                detail="The winners are shown on the TV when the game ends.",
+                tone="neutral",
+            )
+            return jsonify(finish(pid, card, "done", answer=key, note="Vote counted!", screen=screen))
 
         if t == "trivia":
             # The phone sends the option tapped, word for word.
@@ -1631,33 +1668,77 @@ def party_pulse():
 
 
 # --------------------------------------------------------------------------
-# "Best of the night" vote: guests vote for the best photo or haiku
+# Best-of vote cards: "vote for the best selfie" and so on, dealt all night
 # --------------------------------------------------------------------------
-VOTE_KINDS = {"photo": "best photo", "haiku": "best haiku"}
-VOTE_WIN_POINTS = 1  # winning the vote is worth one task (the big TV reveal is the real prize)
-VOTE_MAX_ENTRIES = 24  # the newest ones; more than this is too much scrolling on a phone
-VOTE_RESULTS_SECONDS = 30  # how long the winner stays on the TV after the host closes the vote
+BEST_OF_MIN = 4  # entries a category needs (not counting the guest's own) before its vote card is dealt
+BEST_OF_SHOWN = 4  # entries on one vote card
+BEST_OF_WIN_POINTS = 1  # each category's winner gets 1 when the finale starts (the reveal is the prize)
 
 
-def vote_entries(kind):
-    """What guests can vote for: photos on the TV, or every haiku tonight.
-    Each entry: {key, pid, name, and url (photo) or lines (haiku)}."""
+def best_of_entries(of):
+    """What one vote card's category holds. `of` is the card the entries came
+    from: photos taken for that card (only those still on the TV), or, for the
+    haiku card, every haiku tonight. Each entry: {key, pid, name, and url
+    (photo) or lines (haiku)}. Guests the host removed are left out."""
     players = state["players"]
-    if kind == "photo":
-        entries = [
-            {"key": ph["id"], "pid": ph["pid"], "name": ph["name"], "url": "/photos/" + ph["file"]}
-            for ph in state["photos"]
-            if ph["status"] == "visible" and ph["pid"] in players
-        ]
-    else:
-        entries = [
+    if (card_by_id(of) or {}).get("type") == "haiku":
+        return [
             {"key": f"h{i}", "pid": h["pid"], "name": h["name"], "lines": h["answer"].split(" / ")}
             for i, h in enumerate(state["history"])
-            if h["result"] == "done"
-            and (card_by_id(h["card_id"]) or {}).get("type") == "haiku"
-            and h["pid"] in players
+            if h["card_id"] == of and h["result"] == "done" and h["pid"] in players
         ]
-    return entries[-VOTE_MAX_ENTRIES:]
+    return [
+        {"key": ph["id"], "pid": ph["pid"], "name": ph["name"], "url": "/photos/" + ph["file"]}
+        for ph in state["photos"]
+        if ph.get("card_id") == of and ph["status"] == "visible" and ph["pid"] in players
+    ]
+
+
+def best_of_votes(card):
+    """{entry key: votes} for a vote card, from the history (each vote is one
+    finished card). Votes by guests the host removed don't count."""
+    counts = {}
+    for h in state["history"]:
+        if h["card_id"] == card["id"] and h["result"] == "done" and h["pid"] in state["players"]:
+            counts[h["answer"]] = counts.get(h["answer"], 0) + 1
+    return counts
+
+
+def best_of_cards():
+    return [c for c in load_cards()["cards"] if c["type"] == "best_of" and not c.get("paused")]
+
+
+def best_of_standings(card):
+    """The card's entries with their votes, most votes first (ties: the earliest first)."""
+    votes = best_of_votes(card)
+    entries = [{**e, "votes": votes.get(e["key"], 0)} for e in best_of_entries(card["of"])]
+    return sorted(entries, key=lambda e: -e["votes"])
+
+
+def best_of_winners():
+    """Each category's winner(s) so far (ties all win), for the finale:
+    [{"label", "votes", "winners": [entries]}]. Categories nobody voted in are left out."""
+    out = []
+    for c in best_of_cards():
+        standings = best_of_standings(c)
+        if standings and standings[0]["votes"]:
+            top = standings[0]["votes"]
+            out.append(
+                {"label": c["label"], "votes": top, "winners": [e for e in standings if e["votes"] == top]}
+            )
+    return out
+
+
+def start_finale(kind):
+    """Switch on the finale ("midnight" or "thanks"). Call while holding lock.
+    The first time, each category's winner(s) get BEST_OF_WIN_POINTS, before the
+    final scores go up."""
+    state["finale"] = kind
+    if not state["best_of_awarded"]:
+        state["best_of_awarded"] = True
+        for w in best_of_winners():
+            for e in w["winners"]:
+                add_event(e["pid"], f"🏆 Best {w['label']}", BEST_OF_WIN_POINTS)
 
 
 POLL_TV_EVERY = 3  # a poll card's running tally goes on the TV after every 3rd answer
@@ -1673,125 +1754,6 @@ def poll_tally(card):
             if h["answer"] in counts:  # an option renamed in cards.json since is left out
                 counts[h["answer"]] += 1
     return {"bars": [[o, n] for o, n in counts.items()], "total": sum(counts.values())}
-
-
-def start_vote(kind):
-    """Open a vote on photos or haikus. Call while holding lock (then save()).
-    Returns the vote, or None if there are fewer than two things to vote on."""
-    entries = vote_entries(kind)
-    if len(entries) < 2:
-        return None
-    if state["vote"]:
-        state["vote_log"].append(state["vote"])
-    state["vote"] = {
-        "id": uuid.uuid4().hex[:6],
-        "kind": kind,
-        "entries": entries,
-        "votes": {},  # voter pid -> entry key
-        "bonus": VOTE_WIN_POINTS,  # the phone's ballot says what the winner gets
-        "open": True,
-        "t": time.time(),
-    }
-    return state["vote"]
-
-
-def close_vote():
-    """Count the open vote, pay the winner(s) and keep the result for the TV.
-    Call while holding lock (then save())."""
-    vote = state["vote"]
-    counts = {}
-    for key in vote["votes"].values():
-        counts[key] = counts.get(key, 0) + 1
-    top = max(counts.values(), default=0)
-    # Everyone tied for first wins (each player is paid once, even with two winning photos).
-    winners = [dict(e, votes=top) for e in vote["entries"] if top and counts.get(e["key"]) == top]
-    for winner_pid in dict.fromkeys(w["pid"] for w in winners):
-        if winner_pid in state["players"] and vote["bonus"]:
-            add_event(winner_pid, f"🏆 Won the vote for {VOTE_KINDS[vote['kind']]}", vote["bonus"])
-    vote["result"] = {
-        "winners": [{k: w[k] for k in ("name", "url", "lines", "votes") if k in w} for w in winners],
-        "total": len(vote["votes"]),
-    }
-    vote["open"] = False
-    vote["closed_at"] = time.time()
-
-
-def check_auto_vote():
-    """Start the "best of the night" vote by itself before midnight, and close
-    it a few minutes later. Call while holding lock (like check_midnight()).
-
-    settings in cards.json (minutes before midnight):
-      auto_vote_minutes       when to start, default 30 (0 turns it off)
-      auto_vote_open_minutes  how long it stays open, default 10
-    It votes on photos, or on haikus if there aren't two photos yet. It only
-    happens once, and not while the host is already running a vote. If the
-    server was down for the whole window, it's skipped rather than started late."""
-    s = settings()
-    start_at = s.get("auto_vote_minutes", 30)
-    close_at = start_at - s.get("auto_vote_open_minutes", 10)
-    if not start_at:
-        return
-    minutes = hours_to_midnight() * 60
-    vote = state["vote"]
-    if not state["auto_vote_done"] and close_at < minutes <= start_at:
-        state["auto_vote_done"] = True
-        if not (vote and vote["open"]):
-            for kind in ("photo", "haiku"):
-                started = start_vote(kind)
-                if started:
-                    state["auto_vote_id"] = started["id"]
-                    break
-        save()
-    elif vote and vote["open"] and vote["id"] == state["auto_vote_id"] and minutes <= close_at:
-        close_vote()
-        save()
-
-
-def vote_on_tv():
-    """Is the vote on the TV? While open, and for VOTE_RESULTS_SECONDS after closing."""
-    vote = state["vote"]
-    if not vote:
-        return False
-    return vote["open"] or time.time() - vote.get("closed_at", 0) <= VOTE_RESULTS_SECONDS
-
-
-def vote_view_for(pid):
-    """The open vote as one guest's phone sees it. Haikus have no names (they
-    may still come up in "Who said it?"); the guest's own entries are marked
-    so they can't vote for themselves."""
-    vote = state["vote"]
-    if not vote or not vote["open"]:
-        return None
-    entries = []
-    for e in vote["entries"]:
-        item = {"key": e["key"], "mine": e["pid"] == pid}
-        if vote["kind"] == "photo":
-            item.update(url=e["url"], name=e["name"])
-        else:
-            item["lines"] = e["lines"]
-        entries.append(item)
-    return {
-        "id": vote["id"],
-        "kind": vote["kind"],
-        "label": VOTE_KINDS[vote["kind"]],
-        "bonus": vote["bonus"],
-        "entries": entries,
-        "voted": vote["votes"].get(pid),
-    }
-
-
-def vote_for_tv():
-    """The vote as the TV shows it: while open, how many have voted (not who's
-    winning, so nobody just follows the crowd); once closed, the winners."""
-    vote = state["vote"]
-    out = {"id": vote["id"], "kind": vote["kind"], "label": VOTE_KINDS[vote["kind"]], "open": vote["open"]}
-    if vote["open"]:
-        out["count"] = len(vote["votes"])
-        out["entries"] = len(vote["entries"])
-        out["thumbs"] = [e["url"] for e in vote["entries"]][-12:] if vote["kind"] == "photo" else []
-    else:
-        out["result"] = vote["result"]
-    return out
 
 
 def mascot_line_for_tv():
@@ -1828,7 +1790,6 @@ def category_stats():
 def api_tv():
     with lock:
         check_midnight()
-        check_auto_vote()
         hist = state["history"]
         done = sum(1 for h in hist if h["result"] == "done")
         declined = sum(1 for h in hist if h["result"] == "declined")
@@ -1838,8 +1799,23 @@ def api_tv():
 
         limit = settings().get("tv_photo_limit", 8)
         visible = [ph for ph in state["photos"] if ph["status"] == "visible"]
+        # Votes from the vote cards, shown on each photo's caption; the top
+        # photo of each category (with votes) is "leading".
+        photo_votes, leading = {}, set()
+        for c in best_of_cards():
+            standings = best_of_standings(c)
+            photo_votes.update({e["key"]: e["votes"] for e in standings})
+            if standings and standings[0]["votes"]:
+                leading.update(e["key"] for e in standings if e["votes"] == standings[0]["votes"])
         photos = [
-            {"id": ph["id"], "url": "/photos/" + ph["file"], "name": ph["name"], "prompt": ph["prompt"]}
+            {
+                "id": ph["id"],
+                "url": "/photos/" + ph["file"],
+                "name": ph["name"],
+                "prompt": ph["prompt"],
+                "votes": photo_votes.get(ph["id"], 0),
+                "leading": ph["id"] in leading,
+            }
             for ph in visible[-limit:]
         ]
 
@@ -1920,7 +1896,6 @@ def api_tv():
                 "leaderboard": leaderboard,
                 "photos": photos,
                 "best_g": best_g,
-                "vote": vote_for_tv() if vote_on_tv() else None,
                 "feed": feed,
                 "moments": spotlight,
                 "mascot_line": mascot_line_for_tv(),
@@ -1932,6 +1907,19 @@ def api_tv():
                 else [],
                 "photo_total": len(visible),
                 "party_stats": party_stats(state) if state["finale"] else None,
+                # Each vote card's winner(s), revealed in the finale.
+                "best_of": [
+                    {
+                        "label": w["label"],
+                        "votes": w["votes"],
+                        "winners": [
+                            {k: e[k] for k in ("name", "url", "lines") if k in e} for e in w["winners"]
+                        ],
+                    }
+                    for w in best_of_winners()
+                ]
+                if state["finale"]
+                else [],
                 "flat_points": flat_points(),
                 "minutes_to_midnight": round(hours_to_midnight() * 60),
                 # For the big countdown in the last minute.
@@ -1955,22 +1943,19 @@ def host_data():
                 "flat_points": flat_points(),  # the host page says "tasks" instead of "pts"
                 "joining_open": not state["joining_closed"],
                 "pulse": party_pulse(),
-                "auto_vote": {
-                    "minutes": settings().get("auto_vote_minutes", 30),
-                    "open_minutes": settings().get("auto_vote_open_minutes", 10),
-                    "done": state["auto_vote_done"],
-                },
-                "vote": (
+                # Vote cards: each category's entries, votes and current leader.
+                "best_of": [
                     {
-                        "kind": state["vote"]["kind"],
-                        "open": state["vote"]["open"],
-                        "count": len(state["vote"]["votes"]),
-                        "entries": len(state["vote"]["entries"]),
-                        "result": state["vote"].get("result"),
+                        "label": c["label"],
+                        "entries": len(st),
+                        "votes": sum(e["votes"] for e in st),
+                        "leader": st[0]["name"] if st and st[0]["votes"] else None,
+                        "leader_votes": st[0]["votes"] if st else 0,
+                        "min": c.get("min_entries", BEST_OF_MIN),
                     }
-                    if state["vote"]
-                    else None
-                ),
+                    for c in best_of_cards()
+                    for st in [best_of_standings(c)]
+                ],
                 "save_problem": save_problem,
                 "photos": [
                     {
@@ -1985,7 +1970,9 @@ def host_data():
                 "answers": [
                     {"name": h["name"], "prompt": h["prompt"], "answer": h["answer"], "result": h["result"]}
                     for h in state["history"][::-1]
-                    if h["result"] == "done" and h["answer"] is not None
+                    if h["result"] == "done"
+                    and h["answer"] is not None
+                    and (card_by_id(h["card_id"]) or {}).get("type") != "best_of"
                 ][:60],
                 # Poll cards someone has answered, with the answers so far.
                 "polls": [
@@ -2139,8 +2126,10 @@ def host_finale():
     if kind not in ("midnight", "thanks"):
         return jsonify({"error": "Unknown finale kind."}), 400
     with lock:
-        state["finale"] = kind if data.get("on") else False
-        if not state["finale"]:
+        if data.get("on"):
+            start_finale(kind)
+        else:
+            state["finale"] = False
             for pid, p in state["players"].items():
                 if not p.get("current"):
                     pick_card(pid)
@@ -2166,7 +2155,7 @@ def host_remove_player():
 
     Their record moves to state["removed_players"] rather than being deleted,
     their photos are hidden (the host can show them again), and their name
-    drops off the scoreboard, the TV feed and any open vote. Their phone
+    drops off the scoreboard, the TV feed and the vote cards. Their phone
     goes back to the join screen. Close joining too if they might come back."""
     check_host()
     pid = (request.get_json(silent=True) or {}).get("pid")
@@ -2179,14 +2168,6 @@ def host_remove_player():
         for ph in state["photos"]:
             if ph["pid"] == pid:
                 ph["status"] = "hidden"
-        if state["vote"] and state["vote"]["open"]:
-            state["vote"]["votes"].pop(pid, None)
-            removed_keys = {e["key"] for e in state["vote"]["entries"] if e["pid"] == pid}
-            state["vote"]["entries"] = [e for e in state["vote"]["entries"] if e["pid"] != pid]
-            # Votes for their entries no longer count either.
-            state["vote"]["votes"] = {
-                v: k for v, k in state["vote"]["votes"].items() if k not in removed_keys
-            }
         if (state["mascot_line"] or {}).get("pid") == pid:
             state["mascot_line"] = None
         save()
@@ -2202,62 +2183,6 @@ def host_joining():
         state["joining_closed"] = not open_
         save()
     return jsonify({"ok": True, "open": open_})
-
-
-@app.post("/api/vote")
-def api_vote():
-    """A guest votes for one entry. They can change their vote until it closes."""
-    data = request.get_json(silent=True) or {}
-    pid, key = data.get("pid"), data.get("key")
-    with lock:
-        get_player(pid)
-        vote = state["vote"]
-        if not vote or not vote["open"]:
-            return jsonify({"error": "The vote has closed."}), 400
-        entry = next((e for e in vote["entries"] if e["key"] == key), None)
-        if not entry:
-            return jsonify({"error": "That isn't one of the choices."}), 400
-        if entry["pid"] == pid:
-            return jsonify({"error": "You can't vote for your own."}), 400
-        vote["votes"][pid] = key
-        save()
-    return jsonify({"ok": True})
-
-
-@app.post("/api/host/vote")
-def host_vote_start():
-    """Start a vote: {"kind": "photo" or "haiku"}. The winner gets VOTE_WIN_POINTS."""
-    check_host()
-    data = request.get_json(silent=True) or {}
-    kind = data.get("kind")
-    if kind not in VOTE_KINDS:
-        return jsonify({"error": "Pick photo or haiku."}), 400
-    with lock:
-        vote = start_vote(kind)
-        if not vote:
-            return jsonify({"error": f"Need at least two {kind}s to vote on."}), 400
-        save()
-    return jsonify({"ok": True, "entries": len(vote["entries"])})
-
-
-@app.post("/api/host/vote/<action>")
-def host_vote_action(action):
-    """close: count the votes, give the winner(s) the bonus, show them on the TV.
-    clear: take the vote off the TV."""
-    check_host()
-    if action not in ("close", "clear"):
-        return jsonify({"error": "Unknown action."}), 400
-    with lock:
-        vote = state["vote"]
-        if not vote:
-            return jsonify({"error": "No vote running."}), 400
-        if action == "clear":
-            state["vote_log"].append(vote)
-            state["vote"] = None
-        elif vote["open"]:
-            close_vote()
-        save()
-    return jsonify({"ok": True, "result": (state["vote"] or {}).get("result")})
 
 
 @app.post("/api/host/reset")
