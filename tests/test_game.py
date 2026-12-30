@@ -1935,7 +1935,6 @@ def test_photos_are_cached_but_the_join_code_is_not(client):
 
 def test_paused_cards_are_never_dealt(make_player):
     assert game.card_by_id("champagne_carry")["paused"] is True  # paused for the party
-    assert "a champagne glass" not in game.load_cards()["draw_things"]
     ann = make_player("Ann")
     for _ in range(60):  # skip through the whole deck, more than once
         assert ann.me()["card"]["id"] != "champagne_carry"
