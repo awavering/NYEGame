@@ -76,20 +76,34 @@ def play_card(base, pid, name, card, decline_rate, can_skip=True):
         return call(base, "/api/card/respond", {"pid": pid, "card_id": cid, "action": "decline"})
     if ctype == "timer":  # stuck until the skip wait is over
         return {}
-        return call(base, "/api/card/respond", {"pid": pid, "card_id": cid, "action": "decline"})
     if ctype in ("photo", "draw", "light"):
         return upload(base, pid, card, f"{name}: {card['prompt'][:40]}")
+    # Answer the way a real phone would, so the host page's "turned away"
+    # count stays at zero during a rehearsal.
     answer = None
     if ctype == "text":
-        answer = random.choice(WORDS)
+        # Cards with an exact word count (e.g. "in exactly five words") need that many.
+        n = card.get("min_words") or 1
+        answer = " ".join(random.choice(WORDS) for _ in range(n))
     elif ctype == "number":
-        answer = str(random.randint(5, 300))
+        low, high = card.get("range") or (5, 300)
+        answer = str(random.randint(int(low), int(high)))
     elif ctype == "gforce":
         answer = f"{random.uniform(1.0, 6.0):.2f}"
     elif ctype in ("poll", "trivia"):
         answer = random.choice(card["options"])
-    elif ctype == "best_of":
-        answer = str(random.randrange(len(card["entries"])))
+    elif ctype in ("best_of", "who_said_it"):  # the position of the entry or name tapped
+        answer = str(random.randrange(len(card.get("entries") or card.get("choices") or [1])))
+    elif ctype == "haiku":
+        answer = ["snow on the rooftop", "the whole city holds its breath", "ten nine eight seven"]
+    elif ctype == "compass":  # degrees off the target
+        answer = str(random.randint(0, 180))
+    elif ctype == "stop_clock":  # seconds when they stopped it
+        answer = f"{random.uniform(8.5, 11.5):.2f}"
+    elif ctype == "face_down":  # seconds face down
+        answer = str(card.get("seconds", 60))
+    elif ctype == "tilt_carry":  # biggest tilt, in degrees
+        answer = str(random.randint(3, card.get("max_tilt", 25)))
     return call(base, "/api/card/respond", {"pid": pid, "card_id": cid, "action": "done", "answer": answer})
 
 

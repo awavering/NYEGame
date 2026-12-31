@@ -661,6 +661,7 @@ VOTES_PER_PLAYER = 1 / 3  # ...short means fewer votes than this per player (15 
 TAP_LATE = 0.7  # polls and trivia in the late phase (photos and talking make better TV then)
 SMALL_PARTY = 8  # fewer players than this: vote categories unlock one entry sooner
 NEEDS_A_CROWD = {"birth_month": 10}  # card: players it needs to be likely (else x0.3)
+AVERAGE_SOURCE_BOOST = 5  # "How old are you?" while "guess the average age" still waits for answers
 
 
 def best_of_min(card):
@@ -706,9 +707,20 @@ def deal_context():
         for c in best_of_cards()
         if sum(best_of_votes(c).values()) < VOTES_PER_PLAYER * max(players, 1)
     }
+    # The question a "guess the average" card averages (the age card), while
+    # that card is still waiting for enough answers. (Playtest: without this,
+    # a 15-player game rarely collected enough ages to unlock the guess.)
+    average_sources = {
+        c["of"]
+        for c in cards
+        if c.get("grade") == "average_answer"
+        and not c.get("paused")
+        and average_answer(c["of"])[1] < c.get("min_answers", 10)
+    }
     return {
         "players": players,
         "votes_short": votes_short,
+        "average_sources": average_sources,
         "about_short": about_answers < ABOUT_YOU_PER_PLAYER * max(players, 1),
         "about_answers": about_answers,
         "photo_boost": photo_boost,
@@ -746,6 +758,8 @@ def deal_weight(card, phase, last_mode=None, ctx=None):
             w *= VOTE_LATE
         elif card.get("type") in ("poll", "trivia") and "weights" not in card:
             w *= TAP_LATE
+    if ctx and card["id"] in ctx["average_sources"]:
+        w *= AVERAGE_SOURCE_BOOST
     if ctx and card["id"] in ctx["votes_short"]:
         w *= VOTE_NEEDS_VOTES  # turn the entries we have into votes
     if ctx:
