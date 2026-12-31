@@ -172,7 +172,7 @@
     { "id": "ask_about", "category": "Social", "type": "ask_about", "points": 2,
       "from": "wish_asked",
       "prompt": "Find {name} and ask them about this: “{answer}”",
-      "hint": "They said they wish someone would ask. Press Done once you've talked." },
+      "hint": "They said they wish someone would ask. Tap We talked once you have." },
 
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
       "from": ["crispy", "my_talent", "my_2026", "my_resolution", "my_never_eat", "my_first_job",
@@ -182,35 +182,35 @@
 
     { "id": "ask_changed_mind", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask your group: what's something you changed your mind about this year?",
-      "hint": "Press Done once you've asked." },
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "ask_small_thing", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask the people you're talking with: what's a small thing that made 2026 better?",
-      "hint": "Press Done once you've asked." },
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "ask_relive_year", "category": "Social", "type": "confirm", "points": 1,
-      "prompt": "Ask your group which year they'd relive if they could, and why.",
-      "hint": "Press Done once you've asked." },
+      "prompt": "Ask your group: which year would you relive if you could, and why?",
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "ask_more_of_2027", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask the people around you: what's one thing you want to do more of in 2027?",
-      "hint": "Press Done once you've asked." },
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "ask_best_advice", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask your group: what's the best advice you got this year?",
-      "hint": "Press Done once you've asked." },
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "ask_surprise_2026", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask the people you're with: what surprised you most about 2026?",
-      "hint": "Press Done once you've asked." },
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "ask_new_tradition", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask your group: what's a tradition you'd like to start in 2027?",
-      "hint": "Press Done once you've asked." },
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "ask_thankful", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask the people around you: who or what are you thankful for, and why?",
-      "hint": "Press Done once you've asked." },
+      "hint": "Tap We talked once you've asked." },
 
     { "id": "get_drink", "category": "Drinks", "type": "confirm", "points": 1, "starter": true,
       "prompt": "Get a drink. If you already have one, get someone else a drink.",

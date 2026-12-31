@@ -570,13 +570,11 @@ def pick_card(pid, first=False):
         starters = [c for c in unseen if c.get("starter") and c.get("weights", {}).get(phase, 1) > 0]
         if starters:  # no starter cards in cards.json? then any card will do
             unseen = starters
-    weights = []
-    for c in unseen:
-        w = c.get("weights", {}).get(phase, 1)
-        # Cards that have already been handed out a lot get a little less likely,
-        # which spreads the deck evenly across guests.
-        w = w / (1 + 0.5 * state["assigned"].get(c["id"], 0))
-        weights.append(max(w, 0))
+    # The mode of the card they had last ("talk", "me", ...), so two "go talk
+    # to someone" cards rarely come back to back.
+    last = next((h for h in reversed(state["history"]) if h["pid"] == pid), None)
+    last_mode = card_mode(card_by_id(last["card_id"]) or {}) if last else None
+    weights = [deal_weight(c, phase, last_mode) for c in unseen]
     if sum(weights) == 0:
         weights = [1] * len(unseen)
     card = random.choices(unseen, weights)[0]
@@ -601,6 +599,45 @@ def pick_card(pid, first=False):
     p["current"] = {"card_id": card["id"], "assigned_at": time.time(), "started_at": None, "extra": extra}
     state["assigned"][card["id"]] = state["assigned"].get(card["id"], 0) + 1
     return p["current"]
+
+
+# ---- Card modes: what kind of thing the player is being asked to do ----
+# The phone shows the mode as a coloured banner at the top of each card, so a
+# player in a noisy room can tell at a glance whether to answer for
+# themselves or go and talk to someone. Worked out from the card's type and
+# category, so cards.json needs nothing new.
+#   "me"   About you: answer for yourself
+#   "talk" Social: find someone and ask them
+#   "tap"  polls, trivia, guesses, votes, "Who said it?": tap an answer
+#   "do"   everything else: photos, drawing, challenges, sensors, Crispy
+# About-you cards are dealt more early in the night: "Who said it?" and "ask
+# them about it" need those answers, and it means fewer switches later on.
+MODE_PHASE_WEIGHTS = {"me": {"early": 2, "mid": 1, "late": 0.5}}
+TALK_AFTER_TALK = 0.3  # a "talk" card right after another "talk" card is this much as likely
+
+
+def card_mode(card):
+    """ "me", "talk", "tap" or "do" for a card (see above)."""
+    if card.get("type") in ("poll", "trivia", "best_of", "who_said_it") or card.get("grade"):
+        return "tap"
+    if card.get("category") == "About you":
+        return "me"
+    if card.get("category") == "Social":
+        return "talk"
+    return "do"
+
+
+def deal_weight(card, phase, last_mode=None):
+    """How likely a card is to be dealt next, compared with the others."""
+    w = card.get("weights", {}).get(phase, 1)
+    mode = card_mode(card)
+    w *= MODE_PHASE_WEIGHTS.get(mode, {}).get(phase, 1)
+    if mode == "talk" and last_mode == "talk":
+        w *= TALK_AFTER_TALK
+    # Cards that have already been handed out a lot get a little less likely,
+    # which spreads the deck evenly across guests.
+    w = w / (1 + 0.5 * state["assigned"].get(card["id"], 0))
+    return max(w, 0)
 
 
 def to_hashtag(text):
@@ -781,6 +818,7 @@ def public_card(p):
         "id": card["id"],
         "type": card["type"],
         "category": card["category"],
+        "mode": card_mode(card),  # me / talk / tap / do: the banner at the top of the card
         "prompt": render_prompt(card, cur),
         "hint": card.get("hint", ""),
         "points": card.get("points", 1),

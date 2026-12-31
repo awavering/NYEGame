@@ -2135,3 +2135,46 @@ def test_new_photo_cards_take_photos(make_player):
     for card_id in ("selfie_2026", "selfie_2027", "crispy_move"):
         ann.give(card_id)
         assert ann.upload(card_id).status_code == 200, card_id
+
+
+# ---------------------------------------------------------------- card modes (the banner on each card)
+
+
+@pytest.mark.parametrize(
+    "card_id, mode",
+    [
+        ("my_talent", "me"),
+        ("age", "me"),
+        ("ask_changed_mind", "talk"),
+        ("talent", "talk"),
+        ("ask_about", "talk"),
+        ("who_said_it", "tap"),
+        ("poll_2026", "tap"),
+        ("trivia_spain", "tap"),
+        ("avg_age", "tap"),
+        ("t_midnight", "tap"),
+        ("vote_selfie", "tap"),
+        ("selfie", "do"),
+        ("crispy", "do"),
+        ("stop_clock", "do"),
+    ],
+)
+def test_card_modes(card_id, mode):
+    assert game.card_mode(game.card_by_id(card_id)) == mode
+
+
+def test_every_card_has_a_mode_and_the_phone_gets_it(make_player):
+    assert all(game.card_mode(c) in ("me", "talk", "tap", "do") for c in game.load_cards()["cards"])
+    ann = make_player("Ann")
+    ann.give("ask_changed_mind")
+    assert ann.me()["card"]["mode"] == "talk"
+
+
+def test_about_you_cards_come_early_and_talk_cards_dont_bunch():
+    about, talk = game.card_by_id("my_first_job"), game.card_by_id("ask_thankful")
+    assert game.deal_weight(about, "early") == 2 * game.deal_weight(about, "mid")
+    assert game.deal_weight(about, "late") == 0.5 * game.deal_weight(about, "mid")
+    assert game.deal_weight(talk, "mid", last_mode="talk") == game.TALK_AFTER_TALK * game.deal_weight(
+        talk, "mid"
+    )
+    assert game.deal_weight(talk, "mid", last_mode="do") == game.deal_weight(talk, "mid")

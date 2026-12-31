@@ -24,6 +24,21 @@
      no gap at all. */
   .card, #body, .card form, .opts { display:flex; flex-direction:column; gap:var(--s3); }
   .cat { text-transform:uppercase; letter-spacing:.12em; font-size:12px; color:var(--accent); font-weight:700; }
+  /* Card modes: a coloured band and banner say at a glance what kind of task
+     this is (see MODES below). Each mode has its own colour. */
+  .card { border-top:8px solid var(--mode, var(--accent)); }
+  .card.mode-me   { --mode:#ffcc33; }
+  .card.mode-talk { --mode:#ff7ab6; }
+  .card.mode-do   { --mode:#3ddc97; }
+  .card.mode-tap  { --mode:#6cb6ff; }
+  .mode { display:flex; align-items:center; gap:var(--s3); margin-top:calc(-1 * var(--s2)); }
+  .mode .tag { background:var(--mode); color:#1a1730; font-weight:800; font-size:15px; padding:var(--s1) var(--s3); border-radius:999px; white-space:nowrap; }
+  .mode .what { color:var(--dim); font-size:14px; }
+  .mode .pts { margin-left:auto; color:var(--dim); font-size:13px; white-space:nowrap; }
+  /* The question to ask someone, in a speech bubble: say these words out loud. */
+  h2.ask { font-size:17px; font-weight:600; color:var(--dim); }
+  .bubble { position:relative; background:#fff; color:#1a1730; font-size:22px; font-weight:800; line-height:1.3; padding:var(--s4) var(--s4); border-radius:18px; margin-bottom:var(--s2); }
+  .bubble::after { content:""; position:absolute; left:28px; bottom:-12px; border:12px solid transparent; border-top-color:#fff; border-bottom:0; }
   h1, h2, p { margin:0; }                 /* no browser-default gaps; the stack's gap does the spacing */
   h1 { font-size:30px; }
   h2 { font-size:24px; line-height:1.25; }
@@ -269,10 +284,12 @@ function drawCard() {
   cardKey = key;
   clearTimers();
 
-  wrap.innerHTML = `<div class="card">
-    <div class="cat">${esc(c.category)}${me.flat_points ? '' : ` · ${c.points} pt${c.points > 1 ? 's' : ''}`}</div>
+  const mode = MODES[c.mode] ? c.mode : 'do';
+  wrap.innerHTML = `<div class="card mode-${mode}">
+    <div class="mode"><span class="tag">${MODES[mode].tag}</span><span class="what">${MODES[mode].what}</span>
+      ${me.flat_points ? '' : `<span class="pts">${c.points} pt${c.points > 1 ? 's' : ''}</span>`}</div>
     ${c.image ? `<img class="sprite" src="${esc(c.image)}" alt="">` : ''}
-    <h2 id="cardtitle" tabindex="-1">${esc(c.prompt)}</h2>
+    ${titleHtml(c, mode)}
     ${c.hint ? `<p class="hint">${esc(c.hint)}</p>` : ''}
     <div id="body"></div>
     <div class="msg" id="msg" role="alert"></div>
@@ -310,9 +327,33 @@ function afterAnswer(r, action) {
   refresh();
 }
 
-/* confirm: just a Done button */
+/* The four kinds of card (the server works out which with card_mode()).
+   The banner at the top of every card says which one it is, in words and
+   in colour, so nobody types their own answer to a "go ask someone" card. */
+const MODES = {
+  me:   { tag: '🙋 About you', what: 'Answer for yourself' },
+  talk: { tag: '🗣️ Go talk', what: 'Find someone and ask them' },
+  tap:  { tag: '👆 Quick tap', what: 'Tap your answer' },
+  do:   { tag: '📸 Do it', what: 'Then tap below' },
+};
+
+/* The card's title. For "go talk" cards written as "Ask your group: what's
+   ...?", the question goes in a speech bubble under a small instruction, so
+   it's clear these are words to say out loud, not something to answer here. */
+function titleHtml(c, mode) {
+  const split = c.prompt.indexOf(': ');
+  if (mode === 'talk' && (c.type === 'confirm' || c.type === 'ask_about') && split > 0) {
+    let said = c.prompt.slice(split + 2).trim();
+    said = said[0].toUpperCase() + said.slice(1);
+    if (!said.startsWith('“')) said = `“${said}”`;
+    return `<h2 class="ask" id="cardtitle" tabindex="-1">${esc(c.prompt.slice(0, split))}:</h2><div class="bubble">${esc(said)}</div>`;
+  }
+  return `<h2 id="cardtitle" tabindex="-1">${esc(c.prompt)}</h2>`;
+}
+
+/* confirm: just a Done button ("We talked" on "go talk" cards) */
 function cardConfirm(c, body) {
-  body.innerHTML = `<button class="big" id="done">Done ✓</button>`;
+  body.innerHTML = `<button class="big" id="done">${c.mode === 'talk' ? 'We talked ✓' : 'Done ✓'}</button>`;
   $('#done').onclick = () => respond('done');
 }
 
