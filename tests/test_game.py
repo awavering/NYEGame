@@ -1410,7 +1410,12 @@ def test_compass_needs_a_reading(make_player, answer):
 def test_compass_card_sends_its_target_to_the_phone(make_player):
     ann = make_player("Ann")
     ann.give("times_square")
-    assert ann.me()["card"]["target"] == {"name": "Times Square", "lat": 40.758, "lng": -73.9855}
+    assert ann.me()["card"]["target"] == {
+        "name": "Times Square",
+        "lat": 40.758,
+        "lng": -73.9855,
+        "declination": -11,
+    }
 
 
 # ---------------------------------------------------------------- champagne carry, phone-free minute, stop the clock
