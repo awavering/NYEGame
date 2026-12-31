@@ -573,7 +573,7 @@ function cardStopClock(c, body) {
    direction, since that would give the answer away. Only "how many degrees
    off" is sent to the server: the location stays on this phone. */
 function cardCompass(c, body) {
-  body.innerHTML = `<p class="small">Uses your location and compass. Your location stays on this phone.</p>
+  body.innerHTML = `<p class="small">Uses your location and compass. Your location is not stored or shared.</p>
     <div class="compass" id="cdial" hidden>${compassDial()}<div class="compass-read" id="cread">…</div></div>
     <div class="big-num" id="cstat">🧭</div>
     <button class="big" id="cstart">Start the compass</button>
