@@ -126,6 +126,22 @@ def test_compass_maths(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_true_heading_adds_declination(tmp_path):
+    """Phone compasses read magnetic north; adding the declination gives true north."""
+    play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
+    js = tmp_path / "heading.js"
+    js.write_text(
+        js_function(play, "trueHeading")
+        + "console.log(JSON.stringify([trueHeading(5, -11), trueHeading(245.8, -11), trueHeading(100, 0), trueHeading(355, 10), trueHeading(360, 0)]));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    got = [round(x, 1) for x in json.loads(result.stdout)]
+    assert got == [354, 234.8, 100, 5, 0]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_compass_dial_labels(tmp_path):
     """The live dial's readout names the nearest of the 8 compass points."""
     play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
