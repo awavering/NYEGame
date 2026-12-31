@@ -126,6 +126,21 @@ def test_compass_maths(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_compass_dial_labels(tmp_path):
+    """The live dial's readout names the nearest of the 8 compass points."""
+    play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
+    js = tmp_path / "points.js"
+    js.write_text(
+        js_function(play, "compassPoint")
+        + "console.log(JSON.stringify([0, 22, 23, 90, 180, 247, 300, 337, 359].map(compassPoint)));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["node", str(js)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == ["N", "N", "NE", "E", "S", "SW", "NW", "NW", "N"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_tilt_and_face_down_maths(tmp_path):
     """The phone's tilt maths, run in node: how far from flat, and when it counts as face down."""
     play = (ROOT / "pages" / "play.html").read_text(encoding="utf-8")
