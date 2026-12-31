@@ -228,7 +228,7 @@ function drawShell() {
   }
   $('#shell .who').textContent = me.name;
   // With flat points every task is 1 point, so the score is simply tasks done.
-  $('#shell .pts').textContent = me.points + (me.flat_points ? (me.points === 1 ? ' task' : ' tasks') : ' pts');
+  $('#shell .pts').textContent = me.points + (me.flat_points ? (me.points === 1 ? ' task completed' : ' tasks completed') : ' pts');
 }
 
 function clearTimers() { timers.forEach(clearInterval); timers = []; }
@@ -245,7 +245,7 @@ function drawModal() {
     html = `<div class="modal"><div class="card"><div class="emoji">${thanks ? '🎉' : '🎆'}</div>
       <h1>${thanks ? 'Thanks for playing!' : 'Happy New Year!'}</h1>
       <p class="hint">You finished with</p><div class="big-num">${me.points}</div>
-      <p class="hint">${me.flat_points ? 'tasks done' : 'points'}, in ${place} place. Check the TV for the final scores.</p></div></div>`;
+      <p class="hint">${me.flat_points ? 'tasks completed' : 'points'}, in ${place} place. Check the TV for the final scores.</p></div></div>`;
   } else if (resultScreen) {
     // Straight after answering: how it went (see result_screen() in app.py).
     const r = resultScreen;
