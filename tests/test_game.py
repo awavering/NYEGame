@@ -745,12 +745,22 @@ def test_age_card_sends_its_range_to_the_phone(make_player):
     assert ann.me()["card"]["range"] == [1, 120]
 
 
-def test_average_age_card_waits_for_ten_ages(make_player):
-    answer_ages(make_player, [30] * 9)
+def test_average_age_card_waits_for_enough_ages(make_player):
+    need = game.card_by_id("avg_age")["min_answers"]
+    answer_ages(make_player, [30] * (need - 1))
     ann = make_player("Ann")
     assert deal_only(ann, "avg_age") != "avg_age"
-    answer_ages(make_player, [30])  # the 10th answer unlocks it
+    with game.lock:  # meanwhile the age question comes up more, to get there
+        age = game.card_by_id("age")
+        ctx = game.deal_context()
+        assert "age" in ctx["average_sources"]
+        without = {**ctx, "average_sources": set()}
+        boosted, plain = game.deal_weight(age, "mid", ctx=ctx), game.deal_weight(age, "mid", ctx=without)
+        assert boosted == game.AVERAGE_SOURCE_BOOST * plain
+    answer_ages(make_player, [30])  # the last answer it needs unlocks it
     assert deal_only(ann, "avg_age") == "avg_age"
+    with game.lock:
+        assert "age" not in game.deal_context()["average_sources"]
 
 
 def test_average_age_guess_is_graded(make_player):

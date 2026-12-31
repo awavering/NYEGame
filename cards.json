@@ -273,12 +273,13 @@
 
     { "id": "age", "category": "About you", "type": "number", "points": 1, "once": true,
       "range": [1, 120],
+      "weights": { "early": 3, "mid": 2, "late": 1 },
       "prompt": "How old are you?",
       "hint": "Other players only ever see the average.",
       "placeholder": "Age" },
 
     { "id": "avg_age", "category": "Trivia", "type": "number", "points": 1, "once": true,
-      "grade": "average_answer", "of": "age", "min_answers": 10,
+      "grade": "average_answer", "of": "age", "min_answers": 6,
       "prompt": "Guess the average age of everyone at the party",
       "hint": "Get within 2 years and you'll be shown on the TV.",
       "placeholder": "Age" },
