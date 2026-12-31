@@ -131,12 +131,6 @@
       "quiz": "Who wanted to be {answer} as a kid?", "quiz_lowercase": true,
       "placeholder": "An astronaut, a vet…" },
 
-    { "id": "my_new_skill", "category": "About you", "type": "text", "points": 1, "max_words": 4,
-      "prompt": "What's a skill you want to learn in 2027?",
-      "hint": "Keep it short. Your answer might come up later as a \"Who said it?\" question.",
-      "quiz": "Who wants to learn {answer} in 2027?", "quiz_lowercase": true,
-      "placeholder": "Just the skill" },
-
     { "id": "my_best_buy", "category": "About you", "type": "text", "points": 1, "max_words": 4,
       "prompt": "What's the best thing you bought this year?",
       "hint": "Keep it short. Your answer might come up later as a \"Who said it?\" question.",
@@ -149,7 +143,7 @@
 
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
       "from": ["crispy", "my_talent", "my_2026", "my_resolution", "my_never_eat", "my_first_job",
-               "my_top_song", "my_new_place", "my_kid_dream", "my_new_skill", "my_best_buy", "haiku"],
+               "my_top_song", "my_new_place", "my_kid_dream", "my_best_buy", "haiku"],
       "prompt": "Who answered “{asked}” like this?",
       "hint": "One of the guests answered this tonight. Guess who." },
 
