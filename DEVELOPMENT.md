@@ -97,7 +97,7 @@ If the detected size looks wrong, pass `--block N`.
 `finish()` returns one of two things for the phone:
 
 - **A pop-up** (`note`): a short message for quick tasks (text, photos, Done buttons). Write it
-  plain: `finish()` adds "+2 bonus!" or "You'll be shown on the TV." itself. The phone
+  plain: `finish()` adds "+2 bonus!" or "You're going up on the TV!" itself. The phone
   colours it by tone (green, amber for a miss, purple for a skip) and keeps it up longer
   when it's longer.
 - **A result screen** (`screen=result_screen(...)`): for cards where the outcome is the fun

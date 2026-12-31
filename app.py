@@ -920,7 +920,7 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, br
     ignored and the brag goes on the TV instead, in place of the card's tv_line.
 
     note: a short message for the phone's pop-up. Write it plain: a "+2 bonus!"
-    or "You'll be shown on the TV." is added here. screen: a result screen for
+    or "You're going up on the TV!" is added here. screen: a result screen for
     the phone instead of a pop-up (see result_screen()); "tv" is filled in here."""
     p = state["players"][pid]
     cur = p.get("current") or {}
@@ -933,7 +933,7 @@ def finish(pid, card, result, answer=None, photo_id=None, bonus=0, note=None, br
         points = card.get("points", 1) + bonus
     shout_out = bool(flat and result == "done" and brag and bonus > 0)
     if note and result == "done" and bonus > 0:
-        note += " You'll be shown on the TV." if shout_out else f" +{bonus} bonus!"
+        note += " You're going up on the TV!" if shout_out else f" +{bonus} bonus!"
     p["points"] += points
     p["seen"][card["id"]] = result
     if result == "done":
@@ -1338,7 +1338,7 @@ def api_respond():
             if len(lines) != 3 or not all(lines):
                 return jsonify({"error": "A haiku needs all three lines."}), 400
             answer = " / ".join(lines)  # stored and quoted as "line one / line two / line three"
-            note = "Thanks! Your haiku will be shown on the TV."
+            note = "Thanks! Watch for your haiku on the TV."
             # Shown without the poet's name: haikus are also "Who said it?" quotes.
             add_moment(pid, "haiku", lines=lines)
 

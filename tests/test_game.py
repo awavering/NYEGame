@@ -1552,7 +1552,7 @@ def test_a_great_result_is_a_tv_shout_out_not_points(flat, client, make_player):
     ann.give("times_square")
     r = ann.respond("times_square", answer="12").get_json()
     assert r["points_earned"] == 1
-    assert r["note"] == "Bullseye! Only 12° off Times Square. You'll be shown on the TV."
+    assert r["note"] == "Bullseye! Only 12° off Times Square. You're going up on the TV!"
     moments = client.get("/api/tv").get_json()["moments"]
     assert [m["text"] for m in moments] == [
         "🎯 Bullseye! Ann pointed within 12° of Times Square"
@@ -1879,7 +1879,7 @@ def test_a_shout_out_note_says_tv_once_and_no_bonus(flat, make_player):
     ann = make_player("Ann")
     ann.give("times_square")
     r = ann.respond("times_square", answer="8").get_json()
-    assert r["note"] == "Bullseye! Only 8° off Times Square. You'll be shown on the TV."
+    assert r["note"] == "Bullseye! Only 8° off Times Square. You're going up on the TV!"
     assert r["result"]["tv"] is True and r["on_tv"] is True
 
 

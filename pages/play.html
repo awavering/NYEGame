@@ -322,7 +322,7 @@ function afterAnswer(r, action) {
   if (r.error) { setMsg(r.error); return; }
   if (action === 'decline') toast('Skipped. Here\'s a new task.', 'neutral');
   else if (r.result) { resultScreen = r.result; drawModal(); }   // a result screen says it all: no pop-up too
-  else if (me.flat_points) toast(r.note || (r.on_tv ? 'Done! It will be shown on the TV.' : 'Done! ✅'));   // every task is 1, so no "+1" to show
+  else if (me.flat_points) toast(r.note || (r.on_tv ? 'Done! Watch for it on the TV.' : 'Done! ✅'));   // every task is 1, so no "+1" to show
   else toast(r.note ? r.note + (r.points_earned ? '  +' + r.points_earned : '') : '+' + r.points_earned + ' points!');
   refresh();
 }
