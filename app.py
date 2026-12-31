@@ -1385,7 +1385,7 @@ def api_respond():
                 "Right! ✅" if right else "Not quite ❌",
                 main=f"{card['prompt']} {card['answer']}.",
                 detail=card.get("fact", ""),
-                stat=f"{got_it} of {tried} guest{'s' if tried > 1 else ''} got it right so far.",
+                stat=f"{got_it} of {tried} player{'s' if tried > 1 else ''} got it right so far.",
                 tone="good" if right else "miss",
             )
             # A wrong answer still finishes the card (it counts as played) but,
@@ -1495,7 +1495,7 @@ def api_respond():
                     note = "Thanks!"
                 else:
                     diff = abs(value - actual)
-                    note = f"The real average is {actual:.1f} ({count} guests answered). You were off by {diff:.1f}."
+                    note = f"The real average is {actual:.1f} ({count} players answered). You were off by {diff:.1f}."
                     if diff <= 2:
                         bonus = 2
                         brag = f"🎂 {name} guessed the party's average age within 2 years"
@@ -1503,7 +1503,7 @@ def api_respond():
                         "Guess the average",
                         "So close! 🎂" if bonus else f"Off by {diff:.1f}",
                         main=f"You guessed {value:g}. The real average is {actual:.1f}.",
-                        stat=f"From {count} guests' answers.",
+                        stat=f"From {count} players' answers.",
                         tone="good" if bonus else "neutral",
                     )
             elif t == "gforce":

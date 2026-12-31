@@ -167,7 +167,7 @@ function recapHtml(r) {
         <div class="axis">${ends}</div></div></div>`;
   };
   const table = `<details><summary class="dim">Show the timeline as a table</summary><div class="card"><table>
-      <tr><th>From</th><th class="num">Tasks done</th><th class="num">Guests playing</th></tr>
+      <tr><th>From</th><th class="num">Tasks done</th><th class="num">Players</th></tr>
       ${r.timeline.map(t => `<tr><td>${esc(t.at)}</td><td class="num">${t.tasks}</td><td class="num">${t.guests}</td></tr>`).join('')}</table></div></details>`;
 
   const cardList = (list, field, word) => list.length
@@ -180,12 +180,12 @@ function recapHtml(r) {
   return `<h2>Recap</h2>
     <div class="tiles">${tiles.join('')}</div>
     ${chart('Tasks done every 15 minutes', 'tasks', 'tasks')}
-    ${chart('Guests playing every 15 minutes', 'guests', 'guests')}
+    ${chart('Players every 15 minutes', 'guests', 'guests')}
     ${table}
     <h2>Most-loved cards</h2>${cardList(r.loved, 'done', 'done')}
     <h2>Most-skipped cards</h2>${cardList(r.skipped, 'skipped', 'skipped')}
-    <h2>Guest highlights</h2>
-    <div class="card"><table><tr><th>Guest</th><th class="num">Tasks</th><th class="num">Photos</th><th class="num">Best streak</th><th>Favorite category</th><th>Playing</th></tr>${guests}</table></div>`;
+    <h2>Player highlights</h2>
+    <div class="card"><table><tr><th>Player</th><th class="num">Tasks</th><th class="num">Photos</th><th class="num">Best streak</th><th>Favorite category</th><th>Playing</th></tr>${guests}</table></div>`;
 }
 
 /* The full log, oldest first: every card done or skipped and every bonus. */

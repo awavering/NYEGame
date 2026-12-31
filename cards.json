@@ -31,12 +31,13 @@
     { "id": "crispy", "category": "Crispy", "type": "text", "points": 1, "mascot_caption": true,
       "image": "dog.png",
       "prompt": "Give Crispy something to say",
-      "hint": "She'll say it on the TV for 3 minutes, or until someone gives her a new line.",
+      "hint": "She'll say it on the TV for 3 minutes, or until someone gives her a new line. It might also show up later in a \"Who said it?\" question.",
       "quiz": "Who made Crispy say “{answer}”?",
       "placeholder": "Woof?" },
 
     { "id": "intro", "category": "Social", "type": "text", "points": 1, "starter": true,
       "prompt": "Meet someone new and find one thing you have in common (besides this party). What is it?",
+      "hint": "It will be shown on the TV with your name.",
       "placeholder": "What you have in common",
       "tv_line": "🤝 {name} met someone new. They have this in common: {answer}" },
 
@@ -65,24 +66,27 @@
 
     { "id": "talent", "category": "Social", "type": "text", "points": 2,
       "prompt": "Find someone with an unusual talent and get them to show you. What is it?",
+      "hint": "It will be shown on the TV with your name, so check they're OK with that.",
       "max_words": 8,
       "placeholder": "Their talent, in a few words",
       "tv_line": "🤹 {name} found someone with an unusual talent: {answer}" },
 
     { "id": "best_2026", "category": "Social", "type": "text", "points": 1,
       "prompt": "Get someone's best memory of 2026 in exactly five words",
+      "hint": "It will be shown on the TV with your name, so check they're OK with that.",
       "min_words": 5, "max_words": 5,
       "placeholder": "Exactly five words",
       "tv_line": "✨ Someone's best of 2026, in five words: “{answer}” (found by {name})" },
 
     { "id": "birth_month", "category": "Social", "type": "text", "points": 2,
       "prompt": "Find someone born in the same month as you. Who is it?",
+      "hint": "It will be shown on the TV with your name.",
       "placeholder": "Their name",
       "tv_line": "🎂 {name} found a birthday-month twin: {answer}" },
 
     { "id": "resolution_2027", "category": "Social", "type": "text", "points": 1,
       "prompt": "Find out someone's 2027 resolution and turn it into a hashtag",
-      "hint": "Type it normally, like \"finally learn guitar\". It will be turned into a hashtag for you.",
+      "hint": "Type it normally, like \"finally learn guitar\". It becomes a hashtag and will be shown on the TV with your name, so check they're OK with that.",
       "hashtag": true, "max_words": 8,
       "placeholder": "finally learn guitar",
       "weights": { "early": 0.5, "mid": 1, "late": 2 },
@@ -153,7 +157,7 @@
 
     { "id": "haiku", "category": "Creative", "type": "haiku", "points": 3,
       "prompt": "Write a haiku about 2026, New Year's Eve, or 2027",
-      "hint": "Write about something from 2026, something from tonight, or something you want in 2027." },
+      "hint": "Write about 2026, tonight, or 2027. It will be shown on the TV without your name, and might show up later in a \"Who said it?\" question." },
 
     { "id": "crispy_move", "category": "Crispy", "type": "photo", "camera": "environment", "points": 2,
       "image": "dog.png",
@@ -268,7 +272,7 @@
     { "id": "age", "category": "About you", "type": "number", "points": 1, "once": true,
       "range": [1, 120],
       "prompt": "How old are you?",
-      "hint": "Other guests only ever see the average.",
+      "hint": "Other players only ever see the average.",
       "placeholder": "Age" },
 
     { "id": "avg_age", "category": "Trivia", "type": "number", "points": 1, "once": true,

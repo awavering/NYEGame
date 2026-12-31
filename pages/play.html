@@ -151,7 +151,7 @@ async function showJoin() {
     <div class="card">
       <div class="cat">Welcome</div>
       <h1>${esc(cfg.party_name || 'Party Game')}</h1>
-      <p class="hint">Your phone will give you small tasks to do around the party. Do as many as you like. Your photos and answers will be shown on the TV.</p>
+      <p class="hint">Your phone will give you small tasks to do around the party. Do as many as you like. Your photos and some of your answers will be shown on the TV. Each task says when.</p>
       <form id="joinform">
         <input type="text" id="name" maxlength="20" placeholder="Your name" autocomplete="off" enterkeyhint="go">
         <button class="big" id="join">Let's go</button>
@@ -383,13 +383,24 @@ function wordProblem(text, c) {
   return '';
 }
 
+/* Every sensor problem uses the same few sentences, so guests always know
+   what happened and that skipping is fine. `what` is "motion sensor",
+   "compass" or "location". */
+const SENSOR_MSG = {
+  missing: (what) => `This phone can't use its ${what} here. You can skip this one.`,
+  denied: (what) => `${what[0].toUpperCase() + what.slice(1)} access wasn't allowed. You can skip this one.`,
+  silent: (what) => `Your phone isn't sending ${what} readings. You can skip this one.`,
+};
+// Shown on a card before the phone asks for permission, so the pop-up isn't a surprise.
+const MOTION_NOTE = `<p class="small">Uses your phone's motion sensor.</p>`;
+
 /* The motion sensors on iPhones need permission, asked after a tap.
    Returns true if the game can go ahead. */
 async function askOrientation() {
-  if (typeof DeviceOrientationEvent === 'undefined') { setMsg("This phone can't sense tilt. You can skip this one."); return false; }
+  if (typeof DeviceOrientationEvent === 'undefined') { setMsg(SENSOR_MSG.missing('motion sensor')); return false; }
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
     const p = await DeviceOrientationEvent.requestPermission().catch(() => 'denied');
-    if (p !== 'granted') { setMsg('Motion access is turned off. You can skip this one.'); return false; }
+    if (p !== 'granted') { setMsg(SENSOR_MSG.denied('motion sensor')); return false; }
   }
   return true;
 }
@@ -493,7 +504,7 @@ function cardTiltCarry(c, body) {
    The screen is kept awake (if the phone allows it), because a locked phone
    stops the page and the timer with it. */
 function cardFaceDown(c, body) {
-  body.innerHTML = `<div class="big-num" id="fstat">${c.seconds}s</div>
+  body.innerHTML = `${MOTION_NOTE}<div class="big-num" id="fstat">${c.seconds}s</div>
     <p class="small" id="fhint">Tap Start, then put your phone face down on a table.</p>
     <button class="big" id="go">Start</button>`;
   let downSince = null, done = false, wake = null, gotData = false;
@@ -525,7 +536,7 @@ function cardFaceDown(c, body) {
     window.addEventListener('deviceorientation', onOrient);
     $('#go').disabled = true;
     $('#fhint').textContent = 'Now put it face down. The minute starts when it\'s down.';
-    setTimeout(() => { if (!gotData) setMsg('No sensor data. This needs the https:// link.'); }, 3000);
+    setTimeout(() => { if (!gotData) setMsg(SENSOR_MSG.silent('motion sensor')); }, 3000);
     const iv = setInterval(() => {
       if (done) return clearInterval(iv);
       if (downSince != null) {
@@ -610,11 +621,11 @@ function cardCompass(c, body) {
   };
   $('#cstart').onclick = async () => {
     if (!navigator.geolocation || typeof DeviceOrientationEvent === 'undefined')
-      return setMsg("This phone can't do the compass. You can skip this one.");
+      return setMsg(SENSOR_MSG.missing('compass'));
     // iPhones ask permission for the compass, and only after a tap like this one.
     if (typeof DeviceOrientationEvent.requestPermission === 'function') {
       const p = await DeviceOrientationEvent.requestPermission().catch(() => 'denied');
-      if (p !== 'granted') return setMsg('Compass access was not allowed. You can skip this one.');
+      if (p !== 'granted') return setMsg(SENSOR_MSG.denied('compass'));
     }
     window.addEventListener('deviceorientationabsolute', onOrient);
     window.addEventListener('deviceorientation', onOrient);
@@ -630,7 +641,7 @@ function cardCompass(c, body) {
     }, () => {
       $('#cstat').className = 'big-num';
       $('#cstat').textContent = '🧭';
-      setMsg(`Location was not allowed, so the game can't tell which way ${c.target.name} is. You can skip this one.`);
+      setMsg(`Location access wasn't allowed, so the game can't tell which way ${c.target.name} is. You can skip this one.`);
     }, { timeout: 15000, maximumAge: 600000 });
   };
   $('#clock').onclick = async () => {
@@ -866,12 +877,12 @@ function cardTimer(c, body) {
 /* G force: listen to the accelerometer for 10 seconds, keep the biggest reading.
    Note: phones only allow this on https:// pages (see README). */
 function cardGforce(c, body) {
-  body.innerHTML = `<div class="big-num" id="gval">0.00 g</div><button class="big" id="go">Start (10 seconds)</button>`;
+  body.innerHTML = `${MOTION_NOTE}<div class="big-num" id="gval">0.00 g</div><button class="big" id="go">Start (10 seconds)</button>`;
   $('#go').onclick = async () => {
-    if (typeof DeviceMotionEvent === 'undefined') return setMsg('No motion sensor here. You can skip this one.');
+    if (typeof DeviceMotionEvent === 'undefined') return setMsg(SENSOR_MSG.missing('motion sensor'));
     if (typeof DeviceMotionEvent.requestPermission === 'function') {
       const p = await DeviceMotionEvent.requestPermission().catch(() => 'denied');
-      if (p !== 'granted') return setMsg('Motion access is turned off. You can skip this one.');
+      if (p !== 'granted') return setMsg(SENSOR_MSG.denied('motion sensor'));
     }
     let max = 0, got = false;
     const onMotion = (e) => {
@@ -888,7 +899,7 @@ function cardGforce(c, body) {
       left--; $('#go').textContent = 'Go! ' + left + 's';
       if (left <= 0) {
         clearInterval(iv); window.removeEventListener('devicemotion', onMotion);
-        if (!got) { $('#go').disabled = false; $('#go').textContent = 'Start (10 seconds)'; return setMsg('No sensor data. This needs the https:// link.'); }
+        if (!got) { $('#go').disabled = false; $('#go').textContent = 'Start (10 seconds)'; return setMsg(SENSOR_MSG.silent('motion sensor')); }
         respond('done', max.toFixed(2));
       }
     }, 1000);
