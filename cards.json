@@ -249,7 +249,7 @@
     { "id": "age", "category": "About you", "type": "number", "points": 1, "once": true,
       "range": [1, 120],
       "prompt": "How old are you?",
-      "hint": "Other guests only ever see the average.",
+      "hint": "Other players only ever see the average.",
       "placeholder": "Age" },
 
     { "id": "avg_age", "category": "Trivia", "type": "number", "points": 1, "once": true,

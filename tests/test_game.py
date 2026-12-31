@@ -740,7 +740,7 @@ def test_average_age_guess_is_graded(make_player):
     deal_only(ann, "avg_age")
     r = ann.respond("avg_age", answer="30").get_json()
     assert r["points_earned"] == 3  # 1 for the card + 2 for being within 2 years
-    assert r["note"] == "The real average is 29.0 (10 guests answered). You were off by 1.0. +2 bonus!"
+    assert r["note"] == "The real average is 29.0 (10 players answered). You were off by 1.0. +2 bonus!"
 
     deal_only(bob, "avg_age")
     r = bob.respond("avg_age", answer="45").get_json()
@@ -1817,7 +1817,7 @@ def test_trivia_result_screen(make_player):
     screen = ann.respond("trivia_january", answer="Juno").get_json()["result"]
     assert (screen["headline"], screen["tone"]) == ("Not quite ❌", "miss")
     assert screen["main"] == "January is named after which Roman god? Janus."
-    assert screen["stat"] == "0 of 1 guest got it right so far."
+    assert screen["stat"] == "0 of 1 player got it right so far."
 
 
 def test_who_said_it_result_screen(make_player):

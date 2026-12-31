@@ -298,7 +298,7 @@ function noteHtml(n) {
       `<small>${s(n.total, 'vote', 'votes')} so far</small>`;
   }
   if (n.kind === 'trivia')   // never the answer: some guests haven't had this card yet
-    return `<span class="nl">🧠 Trivia</span><b>${esc(n.question)}</b><p>${n.right} of ${s(n.tried, 'guest', 'guests')} got it right</p>`;
+    return `<span class="nl">🧠 Trivia</span><b>${esc(n.question)}</b><p>${n.right} of ${s(n.tried, 'player', 'players')} got it right</p>`;
   if (n.kind === 'guess') {
     const how = n.average_off != null
       ? `On average ${s(n.average_off, 'minute', 'minutes')} off. Closest: ${n.closest_off} off.`
@@ -493,11 +493,11 @@ const FILLER = [
   'Forecast: 100% chance of a countdown later tonight.',
   'Zoning board approves party expansion into the kitchen.',
   'Scientists confirm 2027 is still on schedule.',
-  'Delays reported at the bathroom; guests advised to plan ahead.',
+  'Delays reported at the bathroom; players advised to plan ahead.',
   'City Hall reminds residents to hydrate between toasts.',
   'Disco ball sightings on the rise downtown.',
   'Ice supply "probably fine," officials say.',
-  'Study finds 9 out of 10 guests prefer the snack table.',
+  'Study finds 9 out of 10 players prefer the snack table.',
   'Playlist committee rejects motion to play that song again.',
   'Couch occupancy reaches record high.',
   'Hosts Bobby and Kaitlin approve tonight\'s fun budget.',
