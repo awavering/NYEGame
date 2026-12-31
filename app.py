@@ -656,6 +656,8 @@ PHOTO_STARTING = 2  # ...whose category is further off
 PHOTO_PLENTY = 0.6  # ...whose category already has plenty (BEST_OF_PLENTY past what it needs)
 BEST_OF_PLENTY = 4
 VOTE_LATE = 2  # vote cards in the late phase: votes need to happen before the finale
+VOTE_NEEDS_VOTES = 3  # a vote card (once dealt, it has unlocked) while its category is short of votes
+VOTES_PER_PLAYER = 1 / 3  # ...short means fewer votes than this per player (15 players: 5 votes)
 TAP_LATE = 0.7  # polls and trivia in the late phase (photos and talking make better TV then)
 SMALL_PARTY = 8  # fewer players than this: vote categories unlock one entry sooner
 NEEDS_A_CROWD = {"birth_month": 10}  # card: players it needs to be likely (else x0.3)
@@ -697,8 +699,16 @@ def deal_context():
             boost = PHOTO_STARTING
         for source in best_of_sources(c["of"]):  # every photo card that feeds this vote
             photo_boost[source] = boost
+    # Vote cards whose category doesn't have many votes yet. (A vote card is
+    # only in the deck once its category has unlocked; see pick_card().)
+    votes_short = {
+        c["id"]
+        for c in best_of_cards()
+        if sum(best_of_votes(c).values()) < VOTES_PER_PLAYER * max(players, 1)
+    }
     return {
         "players": players,
+        "votes_short": votes_short,
         "about_short": about_answers < ABOUT_YOU_PER_PLAYER * max(players, 1),
         "about_answers": about_answers,
         "photo_boost": photo_boost,
@@ -736,6 +746,8 @@ def deal_weight(card, phase, last_mode=None, ctx=None):
             w *= VOTE_LATE
         elif card.get("type") in ("poll", "trivia") and "weights" not in card:
             w *= TAP_LATE
+    if ctx and card["id"] in ctx["votes_short"]:
+        w *= VOTE_NEEDS_VOTES  # turn the entries we have into votes
     if ctx:
         # Photos to fill vote categories, but not at Last call: a late photo
         # has little time left to collect votes.
