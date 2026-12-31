@@ -663,7 +663,7 @@ NEEDS_A_CROWD = {"birth_month": 10}  # card: players it needs to be likely (else
 
 def best_of_min(card):
     """Entries (not counting the voter's own) a vote card needs before it's dealt.
-    One fewer at a small party, where 4 entries per category is a lot to ask."""
+    One fewer at a small party, where 3 entries per category is a lot to ask."""
     need = card.get("min_entries", BEST_OF_MIN)
     if len(state["players"]) < SMALL_PARTY:
         need = max(2, need - 1)
@@ -1864,7 +1864,7 @@ def party_pulse():
 # --------------------------------------------------------------------------
 # Best-of vote cards: "vote for the best selfie" and so on, dealt all night
 # --------------------------------------------------------------------------
-BEST_OF_MIN = 4  # entries a category needs (not counting the guest's own) before its vote card is dealt
+BEST_OF_MIN = 3  # entries a category needs (not counting the guest's own) before its vote card is dealt (playtested: 4 left most categories without votes)
 BEST_OF_SHOWN = 4  # entries on one vote card
 BEST_OF_WIN_POINTS = 1  # each category's winner gets 1 when the finale starts (the reveal is the prize)
 
