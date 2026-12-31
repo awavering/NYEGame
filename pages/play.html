@@ -580,11 +580,18 @@ function cardCompass(c, body) {
     <button class="big" id="clock" hidden>Lock it in</button>`;
   let heading = null, bearing = null, frame = null, locked = false;
   let shown = 0; // the angle the dial is drawn at right now (it eases toward the heading)
+  // Phone compasses measure from MAGNETIC north, but the direction to the
+  // target is from TRUE north (the North Pole). The card's "declination" says
+  // how far apart those are where the party is (Maryland: about 11° west,
+  // written -11), and adding it turns a magnetic heading into a true one.
+  const declination = Number(c.target.declination) || 0;
   // iPhones report degrees from north directly; Android gives "alpha" on an
   // absolute (north-based) event, counted the other way round.
   const onOrient = (e) => {
-    if (typeof e.webkitCompassHeading === 'number') heading = e.webkitCompassHeading;
-    else if (e.absolute && e.alpha != null) heading = (360 - e.alpha) % 360;
+    let magnetic = null;
+    if (typeof e.webkitCompassHeading === 'number') magnetic = e.webkitCompassHeading;
+    else if (e.absolute && e.alpha != null) magnetic = 360 - e.alpha;
+    if (magnetic != null) heading = trueHeading(magnetic, declination);
   };
   // Redraw the dial once per screen refresh. Sensor readings jitter, so the
   // dial moves part of the way toward each new reading instead of jumping.
@@ -641,6 +648,12 @@ function cardCompass(c, body) {
       window.addEventListener('deviceorientationabsolute', onOrient);
       window.addEventListener('deviceorientation', onOrient); }
   };
+}
+
+// Magnetic heading + declination = true heading, kept between 0 and 360.
+// e.g. in Maryland (-11), a compass reading of 5° is really 354° (just west of north).
+function trueHeading(magnetic, declination) {
+  return ((magnetic + declination) % 360 + 360) % 360;
 }
 
 // The compass dial drawing (an SVG picture, 200 units across). The yellow

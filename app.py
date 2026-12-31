@@ -743,7 +743,7 @@ def public_card(p):
         "min_words": card.get("min_words"),  # word limits for some text cards
         "max_words": card.get("max_words"),
         "claim_bonus": card.get("claim_bonus"),  # label for an honor-system +1 checkbox
-        "target": card.get("target"),  # compass cards: the place to point at
+        "target": card.get("target"),  # compass cards: the place to point at (+ optional declination)
         # Sensor games (see cards.json): tilt_carry, face_down, stop_clock
         "seconds": card.get("seconds"),
         "max_tilt": card.get("max_tilt"),
