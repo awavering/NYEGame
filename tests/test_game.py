@@ -2000,3 +2000,94 @@ def test_host_sees_each_vote_card(client, host, make_player):
 def test_old_vote_endpoints_are_gone(client, host):
     assert client.post("/api/vote", json={}).status_code == 404
     assert client.post("/api/host/vote", json={"kind": "photo"}, headers=host).status_code == 404
+
+
+# ---------------------------------------------------------------- TV notes: results that stay up
+
+
+def tv_notes(client):
+    return client.get("/api/tv").get_json()["notes"]
+
+
+def test_poll_note_appears_after_a_few_votes_without_names(client, make_player):
+    guests = [make_player(n) for n in ("Ann", "Ben", "Cy")]
+    for g in guests[:2]:
+        g.give("poll_2026")
+        g.respond("poll_2026", answer="Banger")
+    assert tv_notes(client) == []  # 2 votes: not yet
+    guests[2].give("poll_2026")
+    guests[2].respond("poll_2026", answer="Plot twist")
+    (note,) = tv_notes(client)
+    assert note["kind"] == "poll" and note["total"] == 3
+    assert ["Banger", 2] in note["bars"]
+    assert "Ann" not in str(note)
+
+
+def test_trivia_note_never_shows_the_answer(client, make_player):
+    card = game.card_by_id("trivia_ball_year")
+    ann = make_player("Ann")
+    ann.give(card["id"])
+    ann.respond(card["id"], answer=card["answer"])
+    (note,) = tv_notes(client)
+    assert note == {k: note[k] for k in ("id", "kind", "t", "question", "right", "tried")}
+    assert (note["right"], note["tried"]) == (1, 1)
+    assert card["answer"] not in note["question"]  # only the question, right and tried: no answer, no name
+
+
+def test_guess_notes_show_only_the_group(client, make_player):
+    guests = [make_player(n) for n in ("Ann", "Ben", "Cy", "Di")]
+    for g, age in zip(guests, (30, 40, 50, 60), strict=True):
+        g.give("age")
+        g.respond("age", answer=str(age))
+    assert tv_notes(client) == []  # the ages themselves never go up
+    for g, guess in zip(guests[:3], ("30", "40", "50"), strict=True):
+        g.give("avg_age")
+        g.respond("avg_age", answer=guess)
+    (note,) = tv_notes(client)
+    assert note["kind"] == "guess" and note["count"] == 3 and note["average_guess"] == 40
+    assert set(note) == {"id", "kind", "t", "question", "count", "average_guess"}  # not the real average
+
+
+def test_minutes_to_midnight_note_says_how_far_off(client, make_player):
+    for name, guess in (("Ann", "295"), ("Ben", "280"), ("Cy", "330")):  # the fake clock says 300
+        g = make_player(name)
+        g.give("t_midnight")
+        g.respond("t_midnight", answer=guess)
+    (note,) = tv_notes(client)
+    assert note["closest_off"] == 5 and note["average_off"] == 18
+
+
+def test_haiku_and_challenge_notes(client, make_player):
+    ann = make_player("Ann")
+    ann.give("haiku")
+    ann.respond(
+        "haiku", answer=["snow on the rooftop", "the whole city holds its breath", "ten nine eight seven"]
+    )
+    ann.give("stop_clock")
+    ann.respond("stop_clock", answer="9.87")
+    kinds = {n["kind"]: n for n in tv_notes(client)}
+    assert "Ann" not in str(kinds["haiku"]) and len(kinds["haiku"]["lines"]) == 3
+    assert "Ann" in kinds["line"]["text"] and "9.87" in kinds["line"]["text"]
+
+
+def test_about_you_answers_never_become_notes(client, make_player):
+    ann = make_player("Ann")
+    for card_id in ("my_talent", "my_never_eat", "intro"):
+        ann.give(card_id)
+        ann.respond(card_id, answer="juggling knives")
+    assert tv_notes(client) == []
+
+
+def test_notes_are_capped_newest_first_and_leave_with_removed_guests(client, host, make_player):
+    ann = make_player("Ann")
+    trivia = [c for c in game.load_cards()["cards"] if c["type"] == "trivia"]
+    for c in trivia:
+        ann.give(c["id"])
+        ann.respond(c["id"], answer=c["options"][0])
+    ann.give("gforce")
+    ann.respond("gforce", answer="3.21")
+    notes = tv_notes(client)
+    assert len(notes) == game.TV_NOTES_MAX
+    assert notes[0] == {"id": "record:gforce", "kind": "record", "t": notes[0]["t"], "text": "3.21 g by Ann"}
+    client.post("/api/host/player/remove", json={"pid": ann.pid}, headers=host)
+    assert tv_notes(client) == []

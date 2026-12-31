@@ -19,6 +19,9 @@ it is in [DEVELOPMENT.md](DEVELOPMENT.md#nearlyfreespeech-nyealbertwaveringcom))
   best selfie") once a category has 4 entries.
 - **The TV** shows the join code, the scoreboard, photos bouncing around (with their votes),
   answers and haikus full screen, poll results, and a news ticker of everything that happens.
+  Paper notes bounce alongside the photos all night: poll tallies, how guests did on each
+  trivia question (never the answer), the group's guesses, haikus, challenge results and the
+  G-force record. No About-you answers or ages ever go up.
 - **At midnight** (or when the host ends the game early) the TV shows the final scores, each
   vote card category's winner, and a slideshow of the night's photos, under a headline that
   rotates between "Happy New Year!", "Here's to 2027!" and "Thanks for playing!".
@@ -109,7 +112,7 @@ phone counts words as the guest types and says how to fix it ("That's 7 words. T
 
 **On the TV:** `"tv_line": "🎯 {name} heard this 2027 resolution: {answer}"` puts a sentence on
 the TV when someone does the card ({name} is who did it, {answer} what they typed). It gets a
-few seconds full screen, like a new photo, at most one every 15 seconds. Haikus go up too
+few seconds full screen, like a new photo, at most one every 10 seconds. Haikus go up too
 (without the poet's name), plus "Who said it?" results ("Bob fooled Ann with …") and new
 G-force records. The ticker along the bottom reads like an old city-builder news crawl: every task, skip,
 bonus, streak and milestone becomes a deadpan headline ("Ann skips "Build a Duplo model",

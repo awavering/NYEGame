@@ -240,5 +240,6 @@ the server needs no restart.
 - **Honor system.** Nothing checks that someone really sent the $1 or really handed their phone over.
 - **Photos are only moderated by hiding.** `approve_photos` makes new photos wait for the host.
 - **One party at a time per data folder.** Use `make reset` or the host page between events; the finished game goes to `archive/`.
-- **The TV spotlights new photos** at most once every 15 seconds (`SPOT_GAP_MS` in `tv.html`), so a busy party doesn't hide the scoreboard.
+- **The TV spotlights new photos** at most once every 10 seconds (`SPOT_GAP_MS` in `tv.html`), so a busy party doesn't hide the scoreboard.
+- **TV notes** (`tv_notes()` in `app.py`, `syncNotes()` in `tv.html`) are worked out fresh on every `/api/tv` call from the history, so nothing new is stored. The newest `TV_NOTES_MAX` (6) bounce with the photos. Keep them free of personal answers: trivia shows how many got it right but never the answer, guesses show only the group, haikus have no name.
 - Ideas not built: a results export, per-card stats on the host page, a host "undo points" button, sound on the TV at milestones, rate-limiting uploads.
