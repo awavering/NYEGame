@@ -56,8 +56,9 @@
   .bounce { position:absolute; left:0; top:0; width:var(--cw); background:#fff; border-radius:16px; padding:10px; color:#222; box-shadow:0 10px 30px rgba(0,0,0,.5); will-change:transform; }
   .bounce img { width:100%; height:calc(var(--cw) * .78); object-fit:cover; border-radius:10px; display:block; }
   .bounce .cap { padding-top:8px; line-height:1.15; }
-  .bounce .cap b { display:block; font-size:calc(var(--cw) * .1); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bounce .cap span { display:block; font-size:calc(var(--cw) * .06); color:#555; height:2.4em; overflow:hidden; }
+  /* the caption leads with the whole task (it wraps, never cut off), then who took it, smaller */
+  .bounce .cap b { display:block; font-size:calc(var(--cw) * .075); line-height:1.2; }
+  .bounce .cap span { display:block; font-size:calc(var(--cw) * .06); color:#777; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* votes from the vote cards ("🏆 5 votes · leading"); empty until someone votes */
   .bounce .cap em { display:block; font-style:normal; font-weight:800; font-size:calc(var(--cw) * .065); color:#b8860b; min-height:1.2em; }
 
@@ -135,6 +136,9 @@
   #spotlight .slide { transform:rotate(-1.5deg); max-width:70vw;
                       transition:transform .9s cubic-bezier(.55,0,.25,1), opacity .3s ease .65s; }
   #spotlight img { height:68vh; width:auto; max-width:66vw; }
+  /* under the spotlight photo: the task first, then who took it */
+  #spotlight .slide b { max-width:66vw; line-height:1.2; }
+  #spotlight .slide .byline { display:block; font-size:clamp(14px,1.4vw,24px); color:#777; padding-top:4px; }
   /* words in the spotlight (haikus, card answers): a paper note instead of a photo */
   #spotlight .note { background:#fffdf4; color:#222; border-radius:18px; padding:4vh 4vw; max-width:72vw; transform:rotate(-1.5deg);
                      box-shadow:0 20px 50px rgba(0,0,0,.6); font-size:clamp(28px,3.6vw,72px); font-weight:800; line-height:1.25; text-align:center;
@@ -246,7 +250,7 @@ function voteLine(p) {
 function addBouncer(p) {
   const el = document.createElement('div');
   el.className = 'bounce pop';
-  el.innerHTML = `<img src="${esc(p.url)}" alt=""><div class="cap"><b>${esc(p.name)}</b><span>${esc(p.prompt)}</span><em></em></div>`;
+  el.innerHTML = `<img src="${esc(p.url)}" alt=""><div class="cap"><b>${esc(p.prompt)}</b><span>by ${esc(p.name)}</span><em></em></div>`;
   stage.appendChild(el);
   const W = stage.clientWidth, H = stage.clientHeight;
   const speed = 50 + Math.random() * 50, angle = Math.random() * Math.PI * 2;
@@ -319,7 +323,7 @@ function playSpotlight() {
   if (b) { b.el.classList.remove('pop'); b.el.classList.add('waiting'); }
   el.className = '';
   el.innerHTML = `<div class="label">📸 New photo</div>
-    <div class="slide"><img src="${esc(p.url)}" alt=""><b>${esc(p.name)}</b><span class="label" style="color:#555">${esc(p.prompt)}</span></div>`;
+    <div class="slide"><img src="${esc(p.url)}" alt=""><b>${esc(p.prompt)}</b><span class="byline">by ${esc(p.name)}</span></div>`;
   el.classList.add('show');
   setTimeout(() => flyHome(p), 5000);
 }
