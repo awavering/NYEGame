@@ -151,7 +151,7 @@
       "from": ["crispy", "my_talent", "my_2026", "my_resolution", "my_never_eat", "my_first_job",
                "my_top_song", "my_new_place", "my_kid_dream", "my_new_skill", "my_best_buy", "haiku"],
       "prompt": "Who answered “{asked}” like this?",
-      "hint": "One of the guests answered this tonight. Guess who." },
+      "hint": "Someone else here answered this question tonight. Guess who." },
 
     { "id": "ask_changed_mind", "category": "Social", "type": "confirm", "points": 1,
       "prompt": "Ask your group: what's something you changed your mind about this year?",
