@@ -155,6 +155,10 @@
       "quiz": "Whose best buy this year was {answer}?", "quiz_lowercase": true,
       "placeholder": "Just the thing" },
 
+    { "id": "future_letter", "category": "Creative", "type": "confirm", "points": 2, "once": true,
+      "prompt": "Go write a letter to your future self at the kitchen table",
+      "hint": "Take your time. Press Done when you've written it." },
+
     { "id": "haiku", "category": "Creative", "type": "haiku", "points": 3,
       "prompt": "Write a haiku about 2026, New Year's Eve, or 2027",
       "hint": "Write about 2026, tonight, or 2027. It will be shown on the TV without your name, and might show up later in a \"Who said it?\" question." },
