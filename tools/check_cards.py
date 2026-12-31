@@ -174,6 +174,13 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         )
         if not ok:
             errors.append(f'{where}: compass needs "target": {{"name": ..., "lat": ..., "lng": ...}}.')
+        # Optional "declination": how far magnetic north is from true north where
+        # the party is, in degrees (negative = west, e.g. -11 for Maryland).
+        # Phone compasses point at magnetic north, so the phone adds this.
+        elif "declination" in t and not (_is_number(t["declination"]) and -30 <= t["declination"] <= 30):
+            errors.append(
+                f'{where}: "declination" must be a number of degrees from -30 to 30 (west is negative).'
+            )
     # Sensor games: how long they last and how hard they are.
     #   tilt_carry: "seconds" to walk, "max_tilt" degrees before it spills
     #   face_down:  "seconds" the phone must lie face down

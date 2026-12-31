@@ -98,6 +98,12 @@ def edited(mutate):
             'compass needs "target"',
         ),
         (
+            lambda d: d["cards"][0].update(
+                type="compass", target={"name": "X", "lat": 1, "lng": 1, "declination": 45}
+            ),
+            '"declination" must be a number',
+        ),
+        (
             lambda d: next(c for c in d["cards"] if c["id"] == "my_talent").update(
                 tv_line="{name}: {answer}"
             ),
