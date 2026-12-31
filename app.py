@@ -1756,6 +1756,130 @@ def poll_tally(card):
     return {"bars": [[o, n] for o, n in counts.items()], "total": sum(counts.values())}
 
 
+# ---- TV notes: small paper notes that bounce around with the photos ----
+# Only things with no personal answers in them: poll tallies, how guests did on
+# trivia (never the right answer, which would spoil it for guests who haven't
+# had that card yet), the group's guesses, haikus (no name, as always),
+# challenge results and the G-force record. Never About-you answers or ages.
+TV_NOTES_MAX = 6  # notes on screen at once: the ones with the newest activity
+TV_NOTE_CHALLENGES = ("stop_clock", "compass", "face_down", "timer")  # card types whose tv_line stays up
+TV_NOTE_MIN_GUESSES = 3  # a guessing card's note appears once this many guests have guessed
+
+
+def tv_notes():
+    """The notes for the TV, newest activity first. Call while holding lock.
+
+    Each note: {"id", "kind", "t" (its latest activity), ...what it shows}.
+    The id stays the same as a note updates (a poll gaining votes), so the TV
+    changes the words on the note that's already bouncing instead of adding
+    a new one."""
+    players = state["players"]
+    done = [(i, h) for i, h in enumerate(state["history"]) if h["result"] == "done" and h["pid"] in players]
+    notes = []
+
+    def answers_to(card_id):
+        return [h for _, h in done if h["card_id"] == card_id]
+
+    for card in load_cards()["cards"]:
+        t = card["type"]
+        hs = answers_to(card["id"])
+        if not hs:
+            continue
+        latest = hs[-1]["t"]
+        if t == "poll":
+            tally = poll_tally(card)
+            if tally["total"] >= POLL_TV_EVERY:
+                notes.append(
+                    {
+                        "id": "poll:" + card["id"],
+                        "kind": "poll",
+                        "t": latest,
+                        "question": card["prompt"],
+                        **tally,
+                    }
+                )
+        elif t == "trivia":
+            right = sum(1 for h in hs if h["answer"] == card["answer"])
+            notes.append(
+                {
+                    "id": "trivia:" + card["id"],
+                    "kind": "trivia",
+                    "t": latest,
+                    "question": card["prompt"],
+                    "right": right,
+                    "tried": len(hs),
+                }
+            )
+        elif t == "number" and card.get("grade") in ("minutes_to_midnight", "average_answer"):
+            values = []
+            for h in hs:
+                try:
+                    values.append((float(h["answer"]), h["t"]))
+                except (TypeError, ValueError):
+                    continue
+            if len(values) < TV_NOTE_MIN_GUESSES:
+                continue
+            note = {
+                "id": "guess:" + card["id"],
+                "kind": "guess",
+                "t": latest,
+                "question": card["prompt"],
+                "count": len(values),
+            }
+            if card["grade"] == "minutes_to_midnight":
+                # How far off each guess was when it was made: the minutes to
+                # midnight now, plus however long ago the guess was.
+                now_min, now = hours_to_midnight() * 60, time.time()
+                offs = [abs(v - (now_min + (now - at) / 60)) for v, at in values]
+                note["average_off"] = round(sum(offs) / len(offs))
+                note["closest_off"] = round(min(offs))
+            else:
+                # Only the average of the guesses: never the real average age,
+                # which would give the card away.
+                note["average_guess"] = round(sum(v for v, _ in values) / len(values))
+            notes.append(note)
+
+    # Haikus, newest 3 (anonymous: they may come back as "Who said it?" quotes).
+    haikus = [(i, h) for i, h in done if (card_by_id(h["card_id"]) or {}).get("type") == "haiku"][-3:]
+    for i, h in haikus:
+        notes.append({"id": f"haiku:{i}", "kind": "haiku", "t": h["t"], "lines": h["answer"].split(" / ")})
+
+    # Challenge results, newest 4: "Ann stopped the clock at 9.87 seconds".
+    lines = [
+        (i, h, c)
+        for i, h in done
+        for c in [card_by_id(h["card_id"]) or {}]
+        if c.get("type") in TV_NOTE_CHALLENGES and c.get("tv_line")
+    ][-4:]
+    for i, h, c in lines:
+        notes.append(
+            {"id": f"line:{i}", "kind": "line", "t": h["t"], "text": tv_line(c, h["name"], h["answer"])}
+        )
+
+    # The G-force record (it changes hands, so the note keeps one id).
+    best = None
+    for _, h in done:
+        if (card_by_id(h["card_id"]) or {}).get("type") == "gforce":
+            try:
+                g = float(h["answer"])
+            except (TypeError, ValueError):
+                continue
+            if not best or g > best["g"]:
+                best = {"g": g, "name": h["name"], "t": h["t"]}
+    if best:
+        notes.append(
+            {
+                "id": "record:gforce",
+                "kind": "record",
+                "t": best["t"],
+                "text": f"{best['g']:.2f} g by {best['name']}",
+            }
+        )
+
+    notes.sort(key=lambda n: n["t"], reverse=True)
+    return notes[:TV_NOTES_MAX]
+
+
 def mascot_line_for_tv():
     """The mascot's current caption, or None once it is older than MASCOT_LINE_SECONDS.
     `id` changes with every new caption, so the TV knows when to redraw. Call while holding lock."""
@@ -1898,6 +2022,7 @@ def api_tv():
                 "best_g": best_g,
                 "feed": feed,
                 "moments": spotlight,
+                "notes": tv_notes(),
                 "mascot_line": mascot_line_for_tv(),
                 "finale": bool(state["finale"]),
                 "finale_kind": finale_kind(),

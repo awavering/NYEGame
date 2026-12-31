@@ -170,6 +170,17 @@
   #spotlight.leaving .slide { opacity:0; }
   /* a card waiting for its spotlight to finish: invisible, then fades in as the big photo lands */
   .bounce { transition:opacity .35s ease; }
+  /* Paper notes (poll tallies, trivia, guesses, haikus, challenges) bounce with
+     the photos. Cream paper, slightly smaller words than a photo caption. */
+  .bounce.note { background:#fffdf4; padding:calc(var(--cw) * .06); line-height:1.2; }
+  .bounce.note .nl { display:block; font-size:calc(var(--cw) * .05); font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#b8860b; margin-bottom:calc(var(--cw) * .025); }
+  .bounce.note b { display:block; font-size:calc(var(--cw) * .068); }
+  .bounce.note p { margin:calc(var(--cw) * .02) 0 0; font-size:calc(var(--cw) * .062); }
+  .bounce.note .lines { font-style:italic; font-weight:700; font-size:calc(var(--cw) * .068); }
+  .bounce.note small { display:block; margin-top:calc(var(--cw) * .03); font-size:calc(var(--cw) * .05); color:#777; }
+  .bounce.note .nb { display:grid; grid-template-columns:1.5fr 1.6fr auto; align-items:center; gap:calc(var(--cw) * .025); margin-top:calc(var(--cw) * .02); font-size:calc(var(--cw) * .052); }
+  .bounce.note .nb i { display:block; height:calc(var(--cw) * .045); background:#ece6d3; border-radius:99px; overflow:hidden; }
+  .bounce.note .nb i s { display:block; height:100%; background:linear-gradient(90deg,var(--pink),var(--accent)); }
   .bounce.waiting { opacity:0; }
 
   /* small join QR in the corner (shown with some overlays) */
@@ -227,7 +238,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&a
 
 /* ---------------- bouncing photo cards (DVD-logo style) ---------------- */
 const stage = $('#stage');
-const bouncers = new Map();     // photo id -> {el, x, y, vx, vy}
+const bouncers = new Map();     // photo id (or "note:<id>") -> {el, x, y, vx, vy}
 let cardW = 260;
 
 // Photo cards scale with the screen: about a quarter of the middle area's
@@ -242,7 +253,7 @@ window.addEventListener('resize', sizeCards);
 let firstSync = true;
 function syncPhotos(list) {
   const ids = new Set(list.map(p => p.id));
-  for (const [id, b] of bouncers) if (!ids.has(id)) { b.el.remove(); bouncers.delete(id); }
+  for (const [id, b] of bouncers) if (!id.startsWith('note:') && !ids.has(id)) { b.el.remove(); bouncers.delete(id); }
   for (const p of list) if (!bouncers.has(p.id)) {
     addBouncer(p);
     if (!firstSync) queueSpotlight(p);   // don't replay old photos when the TV page first opens
@@ -252,7 +263,52 @@ function syncPhotos(list) {
   firstSync = false;
   for (let i = spotQueue.length - 1; i >= 0; i--)    // host hid it
     if (spotQueue[i].photo && !ids.has(spotQueue[i].photo.id)) spotQueue.splice(i, 1);
-  $('#empty').style.display = list.length ? 'none' : 'flex';
+  photoCount = list.length;
+  showEmpty();
+}
+let photoCount = 0, noteCount = 0;
+// "Photos will appear here" only while nothing at all is bouncing.
+function showEmpty() { $('#empty').style.display = photoCount || noteCount ? 'none' : 'flex'; }
+
+/* ---------------- bouncing notes: results that stay up all night ----------------
+   The server sends the newest few (see tv_notes() in app.py). They bounce in
+   the same map as the photos, under the key "note:<id>". When a note's words
+   change (a poll gets more votes), only its words are replaced: it keeps
+   bouncing from where it is. */
+function syncNotes(list) {
+  list = list || [];
+  const keys = new Set(list.map(n => 'note:' + n.id));
+  for (const [id, b] of bouncers) if (id.startsWith('note:') && !keys.has(id)) { b.el.remove(); bouncers.delete(id); }
+  for (const n of list) {
+    const key = 'note:' + n.id, html = noteHtml(n);
+    if (!bouncers.has(key)) addBouncer({ id: key, html, note: true });
+    const b = bouncers.get(key);
+    if (b.html !== html) { b.el.innerHTML = html; b.html = html; }
+  }
+  noteCount = list.length;
+  showEmpty();
+}
+/* What a note says, by kind. Every value goes through esc(): guests typed some of it. */
+function noteHtml(n) {
+  const s = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  if (n.kind === 'poll') {
+    const most = Math.max(1, ...n.bars.map(b => b[1]));
+    return `<span class="nl">📊 Party poll</span><b>${esc(n.question)}</b>` +
+      n.bars.map(([o, k]) => `<div class="nb"><span>${esc(o)}</span><i><s style="width:${Math.round(100 * k / most)}%"></s></i><span>${k}</span></div>`).join('') +
+      `<small>${s(n.total, 'vote', 'votes')} so far</small>`;
+  }
+  if (n.kind === 'trivia')   // never the answer: some guests haven't had this card yet
+    return `<span class="nl">🧠 Trivia</span><b>${esc(n.question)}</b><p>${n.right} of ${s(n.tried, 'guest', 'guests')} got it right</p>`;
+  if (n.kind === 'guess') {
+    const how = n.average_off != null
+      ? `On average ${s(n.average_off, 'minute', 'minutes')} off. Closest: ${n.closest_off} off.`
+      : `The average guess is ${n.average_guess}.`;
+    return `<span class="nl">🤔 Guessing game</span><b>${esc(n.question)}</b><p>${how}</p><small>${s(n.count, 'guess', 'guesses')} so far</small>`;
+  }
+  if (n.kind === 'haiku')
+    return `<span class="nl">🌸 Haiku</span><div class="lines">${(n.lines || []).map(esc).join('<br>')}</div><small>— by someone at the party</small>`;
+  if (n.kind === 'record') return `<span class="nl">💪 G-force record</span><b>${esc(n.text)}</b>`;
+  return `<span class="nl">🏅 Challenge</span><b>${esc(n.text)}</b>`;
 }
 /* "🏆 5 votes · leading" for a photo's caption, or nothing before anyone votes. */
 function voteLine(p) {
@@ -261,12 +317,13 @@ function voteLine(p) {
 }
 function addBouncer(p) {
   const el = document.createElement('div');
-  el.className = 'bounce pop';
-  el.innerHTML = `<img src="${esc(p.url)}" alt=""><div class="cap"><b>${esc(p.prompt)}</b><span>by ${esc(p.name)}</span><em></em></div>`;
+  el.className = p.note ? 'bounce note pop' : 'bounce pop';
+  el.innerHTML = p.note ? p.html
+    : `<img src="${esc(p.url)}" alt=""><div class="cap"><b>${esc(p.prompt)}</b><span>by ${esc(p.name)}</span><em></em></div>`;
   stage.appendChild(el);
   const W = stage.clientWidth, H = stage.clientHeight;
   const speed = 50 + Math.random() * 50, angle = Math.random() * Math.PI * 2;
-  bouncers.set(p.id, { el, x: Math.random() * Math.max(1, W - cardW), y: Math.random() * Math.max(1, H - cardW * 1.15),
+  bouncers.set(p.id, { el, html: p.html, x: Math.random() * Math.max(1, W - cardW), y: Math.random() * Math.max(1, H - cardW * 1.15),
                        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed });
 }
 let last = performance.now();
@@ -288,14 +345,14 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 /* ---------------- spotlight: new photos and words get a few seconds full screen ----------------
-   At most one every 15 seconds, so a busy party doesn't hide the scoreboard.
+   At most one every 10 seconds, so a busy party doesn't hide the scoreboard.
    The queue holds photos ({photo}) and "moments" ({moment}: haikus, card
    answers with a tv_line, "Who said it?" results). Only the newest photo
    waits its turn (the rest still bounce around as normal), and at most
    SPOT_QUEUE_MAX things wait in all, so the TV never falls far behind. */
 const spotQueue = [];
 let spotBusy = false, spotEndedAt = 0;
-const SPOT_GAP_MS = 15000;
+const SPOT_GAP_MS = 10000;
 const SPOT_QUEUE_MAX = 4;
 function queueSpotlight(p) {
   for (let i = spotQueue.length - 1; i >= 0; i--) if (spotQueue[i].photo) spotQueue.splice(i, 1);  // only the newest photo
@@ -780,6 +837,7 @@ async function tick() {
 
   drawFeed(d.feed);
   syncPhotos(d.photos);
+  syncNotes(d.notes);
   syncMoments(d.moments);
 
   showLine(d.mascot_line);
