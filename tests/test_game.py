@@ -2261,3 +2261,17 @@ def test_one_vote_can_cover_two_photo_cards(make_player):
         boost = game.deal_context()["photo_boost"]
         assert boost["selfie_2026"] == boost["selfie_2027"]  # both photo cards feed the same vote
     assert deal_only(voter, "vote_year_selfie") == "vote_year_selfie"
+
+
+def test_vote_cards_get_a_boost_until_their_category_has_votes(make_player):
+    players = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve", "Fay"]]
+    selfies_by(*players[1:5])
+    vote = game.card_by_id("vote_selfie")
+    with game.lock:
+        ctx = game.deal_context()
+        assert game.deal_weight(vote, "mid", ctx=ctx) == game.VOTE_NEEDS_VOTES * game.deal_weight(vote, "mid")
+    for voter in players[:2]:  # 2 votes = 1 per 3 players
+        assert deal_only(voter, "vote_selfie") == "vote_selfie"
+        assert voter.respond("vote_selfie", answer="0").status_code == 200
+    with game.lock:
+        assert "vote_selfie" not in game.deal_context()["votes_short"]
