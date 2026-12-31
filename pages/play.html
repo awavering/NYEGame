@@ -38,6 +38,14 @@
   button:disabled { opacity:.45; }
   /* Error line: takes no space until there is an error to show. */
   .msg { color:var(--bad); }
+  /* Live compass dial (compass cards). The letters ring turns; the pointer doesn't. */
+  .compass { display:flex; flex-direction:column; align-items:center; gap:var(--s2); }
+  .compass[hidden] { display:none; }
+  .compass svg { width:min(52vw, 210px); height:auto; }
+  .compass svg text { letter-spacing:0; }
+  #crose { transform-origin:100px 100px; }
+  .compass-read { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .compass-status { color:var(--dim); text-align:center; }
   .msg:empty { display:none; }
   /* live word counter under a text box that has a word limit */
   .words { color:var(--dim); font-size:14px; margin:0; }
@@ -559,22 +567,43 @@ function cardStopClock(c, body) {
 
 /* compass: point the top of the phone at a place (Times Square).
    The phone needs its location (to know which way the place is from here)
-   and its compass (to know which way it's facing). It never shows an arrow,
-   since that would give the answer away. Only "how many degrees off" is sent
-   to the server: the location stays on this phone. */
+   and its compass (to know which way it's facing). Once the compass is
+   allowed, a live dial shows north, east, south and west, like a real
+   compass, so guests can see it working. It never shows the target's
+   direction, since that would give the answer away. Only "how many degrees
+   off" is sent to the server: the location stays on this phone. */
 function cardCompass(c, body) {
-  body.innerHTML = `<p class="small">Uses your location and compass. Your location stays on this phone.</p>
+  body.innerHTML = `<p class="small">Uses your location and compass. Your location is not stored or shared.</p>
+    <div class="compass" id="cdial" hidden>${compassDial()}<div class="compass-read" id="cread">…</div></div>
     <div class="big-num" id="cstat">🧭</div>
     <button class="big" id="cstart">Start the compass</button>
     <button class="big" id="clock" hidden>Lock it in</button>`;
-  let heading = null, bearing = null;
+  let heading = null, bearing = null, frame = null, locked = false;
+  let shown = 0; // the angle the dial is drawn at right now (it eases toward the heading)
   // iPhones report degrees from north directly; Android gives "alpha" on an
   // absolute (north-based) event, counted the other way round.
   const onOrient = (e) => {
     if (typeof e.webkitCompassHeading === 'number') heading = e.webkitCompassHeading;
     else if (e.absolute && e.alpha != null) heading = (360 - e.alpha) % 360;
   };
+  // Redraw the dial once per screen refresh. Sensor readings jitter, so the
+  // dial moves part of the way toward each new reading instead of jumping.
+  // It always turns the short way round (from 350° to 10° is +20°, not -340°).
+  const draw = () => {
+    if (heading != null) {
+      $('#cdial').hidden = false;
+      const step = ((heading - shown) % 360 + 540) % 360 - 180;
+      shown += step * 0.2;
+      // The phone's top is the fixed pointer at the top of the dial, so the
+      // letters turn the opposite way to the phone to keep N pointing north.
+      $('#crose').style.transform = `rotate(${-shown}deg)`;
+      $('#cread').textContent = `${Math.round(heading) % 360}° ${compassPoint(heading)}`;
+    }
+    if (!locked) frame = requestAnimationFrame(draw);
+  };
   const stop = () => {
+    locked = true;
+    cancelAnimationFrame(frame);
     window.removeEventListener('deviceorientationabsolute', onOrient);
     window.removeEventListener('deviceorientation', onOrient);
   };
@@ -588,6 +617,9 @@ function cardCompass(c, body) {
     }
     window.addEventListener('deviceorientationabsolute', onOrient);
     window.addEventListener('deviceorientation', onOrient);
+    if (!frame) draw(); // the dial appears as soon as the first reading arrives
+    // From here the status is a small line under the dial, not the big 🧭.
+    $('#cstat').className = 'compass-status';
     $('#cstat').textContent = 'Finding you…';
     navigator.geolocation.getCurrentPosition(pos => {
       bearing = bearingTo(pos.coords.latitude, pos.coords.longitude, c.target.lat, c.target.lng);
@@ -595,17 +627,44 @@ function cardCompass(c, body) {
       $('#cstart').hidden = true;
       $('#clock').hidden = false;
     }, () => {
+      $('#cstat').className = 'big-num';
       $('#cstat').textContent = '🧭';
       setMsg(`Location was not allowed, so the game can't tell which way ${c.target.name} is. You can skip this one.`);
     }, { timeout: 15000, maximumAge: 600000 });
   };
   $('#clock').onclick = async () => {
     if (heading == null) return setMsg('No compass reading yet. Wave your phone in a figure 8, then try again.');
-    stop();
+    stop(); // freeze the dial where it was locked in
     $('#clock').disabled = true;
     const r = await respond('done', degreesOff(bearing, heading).toFixed(0));
-    if (r.error) $('#clock').disabled = false;
+    if (r.error) { $('#clock').disabled = false; locked = false; draw();
+      window.addEventListener('deviceorientationabsolute', onOrient);
+      window.addEventListener('deviceorientation', onOrient); }
   };
+}
+
+// The compass dial drawing (an SVG picture, 200 units across). The yellow
+// pointer at the top stays still: it is where the top of the phone points.
+// Everything inside #crose (ticks and letters) turns as the phone turns.
+function compassDial() {
+  let ticks = '';
+  for (let d = 0; d < 360; d += 15) {
+    const major = d % 90 === 0;
+    ticks += `<line x1="100" y1="${major ? 22 : 26}" x2="100" y2="34" transform="rotate(${d} 100 100)"
+      stroke="${major ? '#f4f1ff' : '#6b6596'}" stroke-width="${major ? 3 : 2}" stroke-linecap="round"/>`;
+  }
+  const letter = (t, d, color) => `<text x="100" y="56" transform="rotate(${d} 100 100)" text-anchor="middle"
+      dominant-baseline="middle" font-size="20" font-weight="800" fill="${color}">${t}</text>`;
+  return `<svg viewBox="0 0 200 200" role="img" aria-label="Live compass">
+    <circle cx="100" cy="100" r="88" fill="#14112a" stroke="#3a3562" stroke-width="4"/>
+    <g id="crose">${ticks}${letter('N', 0, '#ff6b81')}${letter('E', 90, '#f4f1ff')}${letter('S', 180, '#f4f1ff')}${letter('W', 270, '#f4f1ff')}</g>
+    <path d="M100 4 L110 22 L90 22 Z" fill="#ffcc33"/>
+    <circle cx="100" cy="100" r="5" fill="#3a3562"/>
+  </svg>`;
+}
+// 47° → "NE": the nearest of the 8 compass points.
+function compassPoint(deg) {
+  return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
 }
 
 // Direction (degrees from north) from one place to another: the standard
