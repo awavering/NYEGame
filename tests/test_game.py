@@ -2247,3 +2247,17 @@ def test_small_party_unlocks_votes_sooner_and_deals_fewer_crowd_cards(make_playe
 def test_minutes_to_midnight_card_stays_in_the_deck_all_game():
     card = game.card_by_id("t_midnight")
     assert all(game.deal_weight(card, phase) > 0 for phase in ("early", "mid", "late"))
+
+
+def test_one_vote_can_cover_two_photo_cards(make_player):
+    """The 2026 and 2027 selfies share one vote category."""
+    voter, *others = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"]]
+    for p, card_id in zip(others, ["selfie_2026", "selfie_2027", "selfie_2026"], strict=True):
+        p.give(card_id)
+        p.upload(card_id)
+    card = game.card_by_id("vote_year_selfie")
+    with game.lock:
+        assert len(game.best_of_entries(card["of"])) == 3
+        boost = game.deal_context()["photo_boost"]
+        assert boost["selfie_2026"] == boost["selfie_2027"]  # both photo cards feed the same vote
+    assert deal_only(voter, "vote_year_selfie") == "vote_year_selfie"

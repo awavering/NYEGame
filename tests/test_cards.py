@@ -151,6 +151,14 @@ def edited(mutate):
             "not a photo, drawing or haiku card",
         ),
         (lambda d: d["cards"][0].update(type="best_of", of="selfie"), 'vote cards need a "label"'),
+        (
+            lambda d: d["cards"][0].update(type="best_of", of=["selfie", "nope"], label="x"),
+            'vote cards need "of"',
+        ),
+        (
+            lambda d: d["cards"][0].update(type="best_of", of=["camera_roll", "haiku"], label="x"),
+            "can't mix haikus with pictures",
+        ),
         (lambda d: d["cards"][0].update(type="poll"), "poll and trivia cards need"),
         (lambda d: d["cards"][0].update(type="poll", options=["Yes", "x" * 31]), "up to 30 characters"),
         (
