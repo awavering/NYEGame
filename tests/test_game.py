@@ -1931,14 +1931,14 @@ def vote_for(voter, card_id, url):
     raise AssertionError("never shown")
 
 
-def test_a_vote_card_waits_for_four_entries_that_are_not_yours(make_player):
-    ann, *others = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve"]]
-    selfies_by(ann, *others[:3])  # Ann's own selfie doesn't count for her
+def test_a_vote_card_waits_for_entries_that_are_not_yours(make_player):
+    ann, *others = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"]]
+    selfies_by(ann, *others[:2])  # Ann's own selfie doesn't count for her
     assert deal_only(ann, "vote_selfie") != "vote_selfie"
-    selfies_by(others[3])
+    selfies_by(others[2])
     assert deal_only(ann, "vote_selfie") == "vote_selfie"
     card = ann.me()["card"]
-    assert card["type"] == "best_of" and len(card["entries"]) == 4
+    assert card["type"] == "best_of" and len(card["entries"]) == game.BEST_OF_MIN
     assert all(set(e) == {"url"} for e in card["entries"])  # no names, no keys
     own = next(ph for ph in game.state["photos"] if ph["pid"] == ann.pid)
     assert all(e["url"] != "/photos/" + own["file"] for e in card["entries"])
@@ -1995,10 +1995,10 @@ def test_the_finale_shows_each_winner_and_gives_them_a_point(client, host, make_
 
 
 def test_removed_guests_leave_the_vote_cards(client, host, make_player):
-    ann, bob, cat, dee, eve = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee", "Eve"]]
-    selfies_by(bob, cat, dee, eve)
-    client.post("/api/host/player/remove", json={"pid": eve.pid}, headers=host)
-    assert deal_only(ann, "vote_selfie") != "vote_selfie"  # only 3 entries left
+    ann, bob, cat, dee = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"]]
+    selfies_by(bob, cat, dee)
+    client.post("/api/host/player/remove", json={"pid": dee.pid}, headers=host)
+    assert deal_only(ann, "vote_selfie") != "vote_selfie"  # only 2 entries left
 
 
 def test_host_sees_each_vote_card(client, host, make_player):
@@ -2010,7 +2010,7 @@ def test_host_sees_each_vote_card(client, host, make_player):
         "votes": 0,
         "leader": None,
         "leader_votes": 0,
-        "min": 4,
+        "min": game.BEST_OF_MIN,
     }
     # One row per vote card in cards.json.
     assert set(rows) == {c["label"] for c in game.load_cards()["cards"] if c["type"] == "best_of"}
@@ -2219,12 +2219,12 @@ def test_photo_cards_get_a_boost_when_their_vote_is_close(make_player):
     for g in guests:
         g.give("selfie")
         g.upload("selfie")
-    with game.lock:  # 3 of the 5 a vote needs (4 not counting the voter's own)
+    with game.lock:  # 3 of the 4 a vote needs (3 not counting the voter's own)
         ctx = game.deal_context()
         assert ctx["photo_boost"]["selfie"] == game.PHOTO_CLOSE
         selfie = game.card_by_id("selfie")
         assert game.deal_weight(selfie, "mid", ctx=ctx) == game.PHOTO_CLOSE * game.deal_weight(selfie, "mid")
-        assert "selfie (3 of 5 for a vote)" in game.dealing_report()["boosts"]
+        assert "selfie (3 of 4 for a vote)" in game.dealing_report()["boosts"]
 
 
 def test_vote_cards_double_and_polls_ease_off_at_last_call():
@@ -2247,3 +2247,17 @@ def test_small_party_unlocks_votes_sooner_and_deals_fewer_crowd_cards(make_playe
 def test_minutes_to_midnight_card_stays_in_the_deck_all_game():
     card = game.card_by_id("t_midnight")
     assert all(game.deal_weight(card, phase) > 0 for phase in ("early", "mid", "late"))
+
+
+def test_one_vote_can_cover_two_photo_cards(make_player):
+    """The 2026 and 2027 selfies share one vote category."""
+    voter, *others = [make_player(n) for n in ["Ann", "Bob", "Cat", "Dee"]]
+    for p, card_id in zip(others, ["selfie_2026", "selfie_2027", "selfie_2026"], strict=True):
+        p.give(card_id)
+        p.upload(card_id)
+    card = game.card_by_id("vote_year_selfie")
+    with game.lock:
+        assert len(game.best_of_entries(card["of"])) == 3
+        boost = game.deal_context()["photo_boost"]
+        assert boost["selfie_2026"] == boost["selfie_2027"]  # both photo cards feed the same vote
+    assert deal_only(voter, "vote_year_selfie") == "vote_year_selfie"

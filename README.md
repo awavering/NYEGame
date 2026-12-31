@@ -16,7 +16,7 @@ it is in [DEVELOPMENT.md](DEVELOPMENT.md#nearlyfreespeech-nyealbertwaveringcom))
   trivia answer was right, who really wrote a "Who said it?" quote, how close a guess was.
 - **Later in the night**, cards that need other guests' answers join the deck: "Who said it?"
   quizzes on the About you answers, "guess the average age", and vote cards ("vote for the
-  best selfie") once a category has 4 entries.
+  best selfie") once a category has 3 entries.
 - **The TV** shows the join code, the scoreboard, photos bouncing around (with their votes),
   answers and haikus full screen, poll results, and a news ticker of everything that happens.
   Paper notes bounce alongside the photos all night: poll tallies, how guests did on each
@@ -69,7 +69,7 @@ host page) lists every card with its settings and how it's going tonight.
 | `ask_about` | sends the guest to talk to someone: picks another guest's answer to the text card in `from` (e.g. "What do you wish someone would ask you about?") and fills `{name}` and `{answer}` in the prompt. Waits until someone has answered; spreads the asks so everyone who answered gets asked. Done button |
 | `poll` | a button per answer in `"options"` (2 to 6, up to 30 characters each). After tapping one, the phone shows how everyone has voted so far ("You and 2 others picked Kiss"), and every 3rd answer puts the tally on the TV (no names) |
 | `trivia` | a button per answer in `"options"`, with the right one in `"answer"` (word for word) and a one-sentence `"fact"`. After tapping, the phone says right or wrong, shows the answer and the fact, and how many guests got it right. A wrong answer still finishes the card; without flat points it earns 0 |
-| `best_of` | a vote card: 4 photos (or haikus) from one category, without names; tap the best. `"of"` is the card the entries come from (a photo, drawing or haiku card) and `"label"` finishes "Best …" (e.g. `"selfie"`). It's only dealt once the category has `"min_entries"` (default 4) that aren't the guest's own; `"show"` (default 4) is how many are on the card. Votes add up all night: photo captions on the TV show their votes ("🏆 5 votes · leading"), and the finale shows each category's winner, who gets +1 |
+| `best_of` | a vote card: 4 photos (or haikus) from one category, without names; tap the best. `"of"` is the card the entries come from (a photo, drawing or haiku card), or a list of cards that share one vote, like `["selfie_2026", "selfie_2027"]` and `"label"` finishes "Best …" (e.g. `"selfie"`). It's only dealt once the category has `"min_entries"` (default 3) that aren't the guest's own; `"show"` (default 4) is how many are on the card. Votes add up all night: photo captions on the TV show their votes ("🏆 5 votes · leading"), and the finale shows each category's winner, who gets +1 |
 
 After editing, run `python tools/check_cards.py` to catch mistakes (duplicate ids, a missing
 setting, a typo in a card type). The server runs the same check on every save and, if
@@ -83,7 +83,7 @@ has done 3 tasks per player, then it's "mid", and "late" starts when the host ta
 **Dealing adjusts itself** on top of that: About-you questions come up more until there are 2
 answers per player; a photo card comes up more when its vote category is close to unlocking
 (and less once it has plenty); vote cards double at Last call while polls and trivia ease off;
-with fewer than 8 players, vote categories unlock at 3 entries and "find someone born in your
+with fewer than 8 players, vote categories unlock at 2 entries instead of 3 and "find someone born in your
 month" comes up less. The host page shows the phase and what is being boosted.
 
 **First cards:** `"starter": true` marks a card a brand-new guest can get first. Keep
