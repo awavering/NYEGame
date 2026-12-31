@@ -45,10 +45,12 @@
       "prompt": "Take a photo of Bobby or Kaitlin" },
 
     { "id": "selfie_2026", "category": "Photos", "type": "photo", "camera": "user", "points": 2,
+      "weights": { "early": 1.5, "mid": 1, "late": 0.5 },
       "prompt": "Take a selfie that sums up your 2026",
       "hint": "A face, a pose, a prop: whatever 2026 was for you. It will be shown on the TV." },
 
     { "id": "selfie_2027", "category": "Photos", "type": "photo", "camera": "user", "points": 2,
+      "weights": { "early": 0.5, "mid": 1, "late": 1.5 },
       "prompt": "Take a selfie showing what you hope 2027 will be like",
       "hint": "Act it out. It will be shown on the TV." },
 
@@ -217,6 +219,7 @@
       "weights": { "early": 2, "mid": 1, "late": 1 } },
 
     { "id": "cheers", "category": "Drinks", "type": "photo", "camera": "environment", "points": 3,
+      "weights": { "early": 1, "mid": 1, "late": 2 },
       "prompt": "Find someone with a different drink than yours, cheers them, and get a photo of the clink" },
 
     { "id": "duplo", "category": "Build", "type": "photo", "camera": "environment", "points": 5,
@@ -253,6 +256,7 @@
       "tv_line": "🥂 {name} carried the champagne across the room without spilling a drop!" },
 
     { "id": "phone_free_minute", "category": "Challenge", "type": "face_down", "points": 2,
+      "weights": { "early": 1, "mid": 1, "late": 0.5 },
       "seconds": 60,
       "prompt": "Put your phone face down for one whole minute",
       "hint": "Tap Start, then put it face down on a table. Pick it up early and the minute starts over.",

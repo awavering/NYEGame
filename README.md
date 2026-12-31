@@ -22,9 +22,10 @@ it is in [DEVELOPMENT.md](DEVELOPMENT.md#nearlyfreespeech-nyealbertwaveringcom))
   Paper notes bounce alongside the photos all night: poll tallies, how guests did on each
   trivia question (never the answer), the group's guesses, haikus, challenge results and the
   G-force record. No About-you answers or ages ever go up.
-- **At midnight** (or when the host ends the game early) the TV shows the final scores, each
+- **When the host ends the game** the TV shows the final scores, each
   vote card category's winner, and a slideshow of the night's photos, under a headline that
   rotates between "Happy New Year!", "Here's to 2027!" and "Thanks for playing!".
+  As a backup, a game still on the server at midnight is archived and a fresh one starts.
 
 ## Run it (on your laptop)
 
@@ -74,9 +75,16 @@ After editing, run `python tools/check_cards.py` to catch mistakes (duplicate id
 setting, a typo in a card type). The server runs the same check on every save and, if
 there is a mistake, keeps using your last good version and prints what is wrong in the terminal.
 
-**Time of night:** add `"weights": {"early": 1, "mid": 1, "late": 1}` to a card to make it
-more or less likely. "Early" is more than 2 hours before midnight, "mid" is 2 hours to
-45 minutes before, "late" is the last 45 minutes. A weight of 0 means never.
+**Phase of the game:** add `"weights": {"early": 1, "mid": 1, "late": 1}` to a card to make it
+more or less likely. The phases follow the game, not the clock: "early" lasts until the party
+has done 3 tasks per player, then it's "mid", and "late" starts when the host taps **Last call**
+(or in the last 45 minutes before midnight). A weight of 0 means never.
+
+**Dealing adjusts itself** on top of that: About-you questions come up more until there are 2
+answers per player; a photo card comes up more when its vote category is close to unlocking
+(and less once it has plenty); vote cards double at Last call while polls and trivia ease off;
+with fewer than 8 players, vote categories unlock at 3 entries and "find someone born in your
+month" comes up less. The host page shows the phase and what is being boosted.
 
 **First cards:** `"starter": true` marks a card a brand-new guest can get first. Keep
 starters quick and friendly (a selfie, get a drink). If no card is a starter, any card can come first.

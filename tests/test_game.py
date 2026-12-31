@@ -298,17 +298,27 @@ def test_late_night_weights(make_player, monkeypatch):
     assert late["t_midnight"] > 3 * early["t_midnight"]  # "guess the time" gets likelier
 
 
-def test_phase_boundaries(monkeypatch):
-    for hours, phase in [
-        (5, "early"),
-        (2, "early"),
-        (1.9, "mid"),
-        (0.75, "mid"),
-        (0.5, "late"),
-        (-1, "late"),
-    ]:
-        monkeypatch.setattr(game, "hours_to_midnight", lambda h=hours: h)
-        assert game.current_phase() == phase
+def test_phases_follow_progress_and_last_call(client, make_player, host, monkeypatch):
+    guests = [make_player(n) for n in ("Ann", "Ben")]
+    assert game.current_phase() == "early"
+    # Early lasts until the party has done EARLY_TASKS_PER_PLAYER tasks each, on average.
+    for _ in range(game.EARLY_TASKS_PER_PLAYER):
+        for g in guests:
+            g.give("get_drink")
+            g.respond("get_drink")
+    assert game.current_phase() == "mid"
+    client.post("/api/host/last_call", json={"on": True}, headers=host)
+    assert game.current_phase() == "late"
+    assert client.get("/api/host/data", headers=host).get_json()["dealing"]["why"] == "Last call"
+    client.post("/api/host/last_call", json={"on": False}, headers=host)
+    assert game.current_phase() == "mid"
+    # The backup: the last 45 minutes before midnight count as late too.
+    monkeypatch.setattr(game, "hours_to_midnight", lambda: 0.5)
+    assert game.current_phase() == "late"
+
+
+def test_last_call_needs_the_host_key(client):
+    assert client.post("/api/host/last_call", json={"on": True}).status_code in (401, 403)
 
 
 # ---------------------------------------------------------------- persistence
@@ -439,17 +449,27 @@ def test_skipped_once_card_comes_back_with_the_deck(make_player):
 # ---------------------------------------------------------------- midnight, ending early, polls on the TV
 
 
-def test_finale_starts_by_itself_at_midnight_only_once(client, make_player, host, monkeypatch):
+def test_midnight_archives_a_game_that_is_still_on_and_starts_fresh(client, make_player, monkeypatch):
     ann = make_player()
-    tv = client.get("/api/tv").get_json()
-    assert not tv["finale"] and tv["seconds_to_midnight"] == 5 * 3600
+    ann.give("get_drink")
+    ann.respond("get_drink")
+    with game.lock:  # Ann joined in the afternoon
+        game.state["players"][ann.pid]["joined"] -= 10 * 3600
+        for h in game.state["history"]:
+            h["t"] -= 10 * 3600
+    assert client.get("/api/tv").get_json()["players"] == 1
     monkeypatch.setattr(game, "hours_to_midnight", lambda: -0.01)  # just after midnight
     tv = client.get("/api/tv").get_json()
-    assert tv["finale"] and tv["finale_kind"] == "midnight"
-    # The host can turn it off to keep partying, and it stays off.
-    client.post("/api/host/finale", json={"on": False}, headers=host)
-    assert not client.get("/api/tv").get_json()["finale"]
-    assert ann.me()["card"] is not None
+    assert tv["players"] == 0 and not tv["finale"]  # a fresh, empty game
+    assert len(list(Path(game.ARCHIVE).iterdir())) == 1  # the old one is in the archive
+    assert game.state["midnight_done"]
+
+
+def test_a_game_begun_after_midnight_is_left_alone(client, make_player, monkeypatch):
+    monkeypatch.setattr(game, "hours_to_midnight", lambda: -2.0)  # New Year's Day, 2am
+    make_player()  # joined after midnight
+    assert client.get("/api/tv").get_json()["players"] == 1
+    assert not Path(game.ARCHIVE).exists() or not list(Path(game.ARCHIVE).iterdir())
 
 
 def test_host_can_end_the_game_early_with_a_thank_you(client, make_player, host, monkeypatch):
@@ -2170,11 +2190,60 @@ def test_every_card_has_a_mode_and_the_phone_gets_it(make_player):
     assert ann.me()["card"]["mode"] == "talk"
 
 
-def test_about_you_cards_come_early_and_talk_cards_dont_bunch():
+def test_about_you_cards_while_answers_are_short_and_talk_cards_dont_bunch(make_player):
     about, talk = game.card_by_id("my_first_job"), game.card_by_id("ask_thankful")
-    assert game.deal_weight(about, "early") == 2 * game.deal_weight(about, "mid")
-    assert game.deal_weight(about, "late") == 0.5 * game.deal_weight(about, "mid")
+    ann = make_player("Ann")
+    with game.lock:
+        short = game.deal_context()
+    assert short["about_short"]
+    assert game.deal_weight(about, "mid", ctx=short) == game.ABOUT_YOU_SHORT * game.deal_weight(about, "mid")
+    assert game.deal_weight(about, "late") == game.ABOUT_YOU_LATE * game.deal_weight(about, "mid")
+    for card_id in ("my_talent", "my_first_job"):  # ABOUT_YOU_PER_PLAYER answers for one player
+        ann.give(card_id)
+        ann.respond(card_id, answer="juggling")
+    with game.lock:
+        assert not game.deal_context()["about_short"]
     assert game.deal_weight(talk, "mid", last_mode="talk") == game.TALK_AFTER_TALK * game.deal_weight(
         talk, "mid"
     )
     assert game.deal_weight(talk, "mid", last_mode="do") == game.deal_weight(talk, "mid")
+
+
+# ---------------------------------------------------------------- dynamic weights
+
+
+def test_photo_cards_get_a_boost_when_their_vote_is_close(make_player):
+    with game.lock:
+        assert game.deal_context()["photo_boost"]["selfie"] == game.PHOTO_STARTING
+    guests = [make_player(n) for n in ("Ann", "Ben", "Cy")]
+    for g in guests:
+        g.give("selfie")
+        g.upload("selfie")
+    with game.lock:  # 3 of the 5 a vote needs (4 not counting the voter's own)
+        ctx = game.deal_context()
+        assert ctx["photo_boost"]["selfie"] == game.PHOTO_CLOSE
+        selfie = game.card_by_id("selfie")
+        assert game.deal_weight(selfie, "mid", ctx=ctx) == game.PHOTO_CLOSE * game.deal_weight(selfie, "mid")
+        assert "selfie (3 of 5 for a vote)" in game.dealing_report()["boosts"]
+
+
+def test_vote_cards_double_and_polls_ease_off_at_last_call():
+    vote, poll, midnight_poll = (game.card_by_id(i) for i in ("vote_selfie", "poll_2026", "poll_midnight"))
+    assert game.deal_weight(vote, "late") == game.VOTE_LATE * game.deal_weight(vote, "mid")
+    assert game.deal_weight(poll, "late") == game.TAP_LATE * game.deal_weight(poll, "mid")
+    assert game.deal_weight(midnight_poll, "late") == 2  # its own weights win
+
+
+def test_small_party_unlocks_votes_sooner_and_deals_fewer_crowd_cards(make_player, monkeypatch):
+    monkeypatch.setattr(game, "SMALL_PARTY", 8)
+    make_player("Ann")
+    with game.lock:
+        assert game.best_of_min(game.card_by_id("vote_selfie")) == game.BEST_OF_MIN - 1
+        ctx = game.deal_context()
+        twin = game.card_by_id("birth_month")
+        assert game.deal_weight(twin, "mid", ctx=ctx) == 0.3 * game.deal_weight(twin, "mid")
+
+
+def test_minutes_to_midnight_card_stays_in_the_deck_all_game():
+    card = game.card_by_id("t_midnight")
+    assert all(game.deal_weight(card, phase) > 0 for phase in ("early", "mid", "late"))

@@ -1,7 +1,7 @@
 """Shared fixtures.
 
-Every test gets an empty game, a fake clock (5 hours before midnight, so it
-is the "early" phase), and a throwaway data folder.
+Every test gets an empty game, a fake clock (5 hours before midnight), and a
+throwaway data folder. A new game with nobody in it is in the "early" phase.
 """
 
 import shutil
@@ -23,6 +23,10 @@ def clean_game(monkeypatch):
     # Most tests check each card's own points and bonuses, so they run with flat
     # points off. Tests that want flat points use the `flat` fixture below.
     monkeypatch.setattr(game, "flat_points", lambda: False)
+    # Vote cards unlock one entry sooner at a small party (fewer than
+    # SMALL_PARTY players). Tests use a handful of players, so this is off
+    # unless a test turns it on; test_small_party_* cover it.
+    monkeypatch.setattr(game, "SMALL_PARTY", 0)
 
 
 @pytest.fixture
