@@ -58,8 +58,6 @@
       "prompt": "Share the most chaotic photo in your camera roll from 2026",
       "hint": "Keep it family-friendly. It will be shown on the TV." },
 
-    { "id": "crowd", "category": "Photos", "type": "photo", "camera": "environment", "points": 2,
-      "prompt": "Take a photo of everyone watching the scoreboard right now" },
 
     { "id": "fav_color", "category": "Social", "type": "text", "points": 1, "starter": true,
       "prompt": "Guess someone's favorite color, then ask them. What did they say?",
@@ -393,10 +391,6 @@
       "prompt": "Vote for Crispy's best new spot",
       "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
 
-    { "id": "vote_crowd", "category": "Vote", "type": "best_of", "points": 1,
-      "of": "crowd", "label": "crowd shot",
-      "prompt": "Vote for the best crowd shot",
-      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
 
     { "id": "vote_draw", "category": "Vote", "type": "best_of", "points": 1,
       "of": "draw", "label": "drawing",
