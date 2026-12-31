@@ -113,9 +113,10 @@ the data it needs in `api_tv()`, and what phones see through `/api/me`.
 
 ### Fake the clock
 `make dev HOURS=0.2` starts the game with midnight 12 minutes away, so you can
-see the late-night card weights and the finale. `HOURS=0.03` (about 2 minutes)
-is handy for watching the countdown roll into the finale. The automatic finale
-only happens once per game; `make reset` or a new `.dev-data/` brings it back. It uses `.dev-data/`, never
+see the backup "late" phase. `HOURS=0.03` (about 2 minutes) is handy for
+watching the midnight backup archive the game and start a fresh one (it runs
+once per game). Phases otherwise follow progress and Last call: see
+`current_phase()` and `deal_context()`. It uses `.dev-data/`, never
 your real `state.json`. Do not call `datetime.now()` in new code. Use
 `hours_to_midnight()` or `current_phase()` so the fake clock and tests work.
 

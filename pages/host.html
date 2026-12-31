@@ -56,13 +56,21 @@
 
 <section>
   <h2>Vote cards</h2>
-  <p class="dim-t">Each category's vote card is dealt once it has 4 entries (not the player's own). Votes add up all night; the finale shows each winner and gives them +1.</p>
+  <p class="dim-t">Each category's vote card is dealt once it has enough entries (4 not counting the player's own, or 3 with fewer than 8 players). Votes add up all night; the finale shows each winner and gives them +1.</p>
   <table id="bestof"></table>
 </section>
 
 <section>
-  <h2>Midnight</h2>
-  <div class="row"><span class="dim-t">The midnight countdown and finale start by themselves at midnight.</span></div>
+  <h2>Dealing</h2>
+  <p class="dim-t">Which cards come up adjusts to the party: the phase, and what the game is short of right now.</p>
+  <div class="row"><b id="dphase"></b> <span class="dim-t" id="dwhy"></span></div>
+  <div id="dboosts" class="dim-t"></div>
+</section>
+
+<section>
+  <h2>Ending the game</h2>
+  <div class="row"><span class="dim-t">Tap Last call about 30 minutes before you end: it deals more vote cards, cheers photos and 2027 cards. If a game is still on the server at midnight, it's archived and a fresh one starts.</span></div>
+  <div class="row"><label><input type="checkbox" id="lastcall"> Last call</label></div>
   <div class="row">
     <button class="red" id="endearly">End the game early 🎉</button>
     <button class="dim" id="finale">Show midnight finale now</button>
@@ -136,6 +144,11 @@ async function load() {
 
   $('#joining').checked = d.joining_open;
   drawPulse(d.pulse);
+  // Dealing: the phase (early, mid, late), why, and which cards are boosted.
+  $('#dphase').textContent = { early: 'Early', mid: 'Mid', late: 'Late' }[d.dealing.phase] + ':';
+  $('#dwhy').textContent = d.dealing.why;
+  $('#dboosts').textContent = d.dealing.boosts.length ? 'Dealing more: ' + d.dealing.boosts.join(' · ') : '';
+  $('#lastcall').checked = d.dealing.last_call;
   // Vote cards: entries so far (and how many it takes), votes, who's leading.
   $('#bestof').innerHTML = d.best_of.map(b => `<tr><td><b>Best ${esc(b.label)}</b></td>
       <td class="dim-t">${b.entries < b.min ? `${b.entries} of ${b.min} entries needed` : `${b.entries} entries · ${b.votes} vote${b.votes === 1 ? '' : 's'}`}</td>
@@ -185,6 +198,7 @@ function drawPulse(p) {
 }
 
 $('#joining').onchange = () => call('/api/host/joining', { open: $('#joining').checked });
+$('#lastcall').onchange = () => call('/api/host/last_call', { on: $('#lastcall').checked });
 // Both finales hide everyone's cards, so ask first (easy to tap by accident).
 // "Thanks" shows the same final scores and photos, with a thank-you instead of Happy New Year.
 $('#endearly').onclick = () => { if (confirm('End the game for everyone and show the final scores?')) call('/api/host/finale', { on: true, kind: 'thanks' }); };

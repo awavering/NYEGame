@@ -159,7 +159,8 @@ def fresh_state():
         "photos": [],  # uploaded pictures
         "poll_answers": [],  # every poll card answer, in order (for the archive's Polls list)
         "finale": False,  # False, "midnight" (Happy New Year) or "thanks" (host ended early)
-        "midnight_done": False,  # the automatic midnight finale has happened
+        "midnight_done": False,  # the midnight backup (archive and start fresh) has run
+        "last_call": False,  # the host tapped Last call: the game is in its "late" phase
         "mascot_line": None,  # latest caption for the TV mascot: {text, name, pid, t}
         # Players the host removed (e.g. a prankster). Kept, not deleted, so a
         # mistake can be looked up in state.json and the archive.
@@ -479,15 +480,28 @@ def hours_to_midnight():
 
 
 def check_midnight():
-    """At midnight, switch on the finale by itself (once). Call while holding lock.
+    """The midnight backup. Call while holding lock.
 
-    It only happens once, so the host can turn the finale off afterwards and
-    keep playing. If the host already ended the game early, that stays."""
-    if not state["midnight_done"] and hours_to_midnight() <= 0:
-        state["midnight_done"] = True
-        if not state["finale"]:
-            start_finale("midnight")
-        save()
+    The host normally ends the game from the host page. If a game that began
+    before midnight is still on the server at midnight (running, or ended
+    but never reset), it is archived and a fresh, empty game starts, so
+    nothing is lost and tomorrow starts clean. Runs on the first page
+    request after midnight (the TV asks every few seconds).
+
+    A game that only began after midnight (say the host pressed Reset on
+    New Year's Day) is left alone."""
+    if state["midnight_done"] or hours_to_midnight() > 0:
+        return
+    midnight = time.time() + hours_to_midnight() * 3600  # when midnight was, as a timestamp
+    began_before = any(p.get("joined", midnight) < midnight for p in state["players"].values()) or any(
+        h["t"] < midnight for h in state["history"]
+    )
+    if began_before:
+        archive_game()
+        state.clear()
+        state.update(fresh_state())
+    state["midnight_done"] = True
+    save()
 
 
 def finale_kind():
@@ -495,13 +509,30 @@ def finale_kind():
     return "thanks" if state["finale"] == "thanks" else "midnight"
 
 
+# ---- Phases: where the game is, by progress rather than by the clock ----
+# The party plays in the daytime and ends whenever the host says, so the
+# phases follow the game itself:
+#   early  until the party has done EARLY_TASKS_PER_PLAYER tasks per player
+#          (a slow or late-starting crowd stays in the warm-up cards longer)
+#   mid    after that
+#   late   once the host taps Last call, or in the last LATE_BACKUP_HOURS
+#          before midnight (the backup end of the game)
+EARLY_TASKS_PER_PLAYER = 3
+LATE_BACKUP_HOURS = 0.75
+
+
+def tasks_done():
+    """Tasks finished tonight by players still in the game."""
+    return sum(1 for h in state["history"] if h["result"] == "done" and h["pid"] in state["players"])
+
+
 def current_phase():
-    h = hours_to_midnight()
-    if h >= 2:
+    if state.get("last_call") or hours_to_midnight() < LATE_BACKUP_HOURS:
+        return "late"
+    players = len(state["players"])
+    if not players or tasks_done() < EARLY_TASKS_PER_PLAYER * players:
         return "early"
-    if h >= 0.75:
-        return "mid"
-    return "late"
+    return "mid"
 
 
 # --------------------------------------------------------------------------
@@ -545,7 +576,7 @@ def pick_card(pid, first=False):
     for c in pool:
         if c["type"] == "best_of":
             others = [e for e in best_of_entries(c["of"]) if e["pid"] != pid]
-            if len(others) >= c.get("min_entries", BEST_OF_MIN):
+            if len(others) >= best_of_min(c):
                 ballots[c["id"]] = random.sample(others, min(len(others), c.get("show", BEST_OF_SHOWN)))
     pool = [c for c in pool if c["type"] != "best_of" or c["id"] in ballots]
     # A "guess the average" card waits until enough guests have answered the
@@ -566,6 +597,7 @@ def pick_card(pid, first=False):
         }
         unseen = [c for c in pool if c["id"] not in p["seen"]] or pool
     phase = current_phase()
+    ctx = deal_context()
     if first:
         starters = [c for c in unseen if c.get("starter") and c.get("weights", {}).get(phase, 1) > 0]
         if starters:  # no starter cards in cards.json? then any card will do
@@ -574,7 +606,7 @@ def pick_card(pid, first=False):
     # to someone" cards rarely come back to back.
     last = next((h for h in reversed(state["history"]) if h["pid"] == pid), None)
     last_mode = card_mode(card_by_id(last["card_id"]) or {}) if last else None
-    weights = [deal_weight(c, phase, last_mode) for c in unseen]
+    weights = [deal_weight(c, phase, last_mode, ctx) for c in unseen]
     if sum(weights) == 0:
         weights = [1] * len(unseen)
     card = random.choices(unseen, weights)[0]
@@ -610,10 +642,65 @@ def pick_card(pid, first=False):
 #   "talk" Social: find someone and ask them
 #   "tap"  polls, trivia, guesses, votes, "Who said it?": tap an answer
 #   "do"   everything else: photos, drawing, challenges, sensors, Crispy
-# About-you cards are dealt more early in the night: "Who said it?" and "ask
-# them about it" need those answers, and it means fewer switches later on.
-MODE_PHASE_WEIGHTS = {"me": {"early": 2, "mid": 1, "late": 0.5}}
 TALK_AFTER_TALK = 0.3  # a "talk" card right after another "talk" card is this much as likely
+
+# ---- Dynamic weights: deal more of what the game is short of ----
+# Worked out fresh each time a card is dealt (deal_context()), from how many
+# players there are and what they have done so far. The host page shows the
+# current boosts (dealing_report()).
+ABOUT_YOU_PER_PLAYER = 2  # About-you answers per player before that boost fades
+ABOUT_YOU_SHORT = 2  # About-you cards are this much likelier while answers are short
+ABOUT_YOU_LATE = 0.5  # ...and this much in the late phase (people are winding down)
+PHOTO_CLOSE = 3  # a photo card whose vote category is 1-2 entries from unlocking
+PHOTO_STARTING = 2  # ...whose category is further off
+PHOTO_PLENTY = 0.6  # ...whose category already has plenty (BEST_OF_PLENTY past what it needs)
+BEST_OF_PLENTY = 4
+VOTE_LATE = 2  # vote cards in the late phase: votes need to happen before the finale
+TAP_LATE = 0.7  # polls and trivia in the late phase (photos and talking make better TV then)
+SMALL_PARTY = 8  # fewer players than this: vote categories unlock one entry sooner
+NEEDS_A_CROWD = {"birth_month": 10}  # card: players it needs to be likely (else x0.3)
+
+
+def best_of_min(card):
+    """Entries (not counting the voter's own) a vote card needs before it's dealt.
+    One fewer at a small party, where 4 entries per category is a lot to ask."""
+    need = card.get("min_entries", BEST_OF_MIN)
+    if len(state["players"]) < SMALL_PARTY:
+        need = max(2, need - 1)
+    return need
+
+
+def deal_context():
+    """What the dynamic weights need to know, worked out once per deal.
+    Call while holding lock."""
+    players = len(state["players"])
+    cards = load_cards()["cards"]
+    about_ids = {c["id"] for c in cards if c.get("category") == "About you"}
+    about_answers = sum(
+        1
+        for h in state["history"]
+        if h["card_id"] in about_ids and h["result"] == "done" and h["pid"] in state["players"]
+    )
+    # Each photo card's boost, from how close its vote category is to unlocking.
+    photo_boost = {}
+    for c in best_of_cards():
+        if c.get("paused"):
+            continue
+        have, need = len(best_of_entries(c["of"])), best_of_min(c) + 1  # +1: voters never see their own
+        if have >= need + BEST_OF_PLENTY:
+            photo_boost[c["of"]] = PHOTO_PLENTY
+        elif have >= need:
+            photo_boost[c["of"]] = 1
+        elif need - have <= 2:
+            photo_boost[c["of"]] = PHOTO_CLOSE
+        else:
+            photo_boost[c["of"]] = PHOTO_STARTING
+    return {
+        "players": players,
+        "about_short": about_answers < ABOUT_YOU_PER_PLAYER * max(players, 1),
+        "about_answers": about_answers,
+        "photo_boost": photo_boost,
+    }
 
 
 def card_mode(card):
@@ -627,13 +714,34 @@ def card_mode(card):
     return "do"
 
 
-def deal_weight(card, phase, last_mode=None):
-    """How likely a card is to be dealt next, compared with the others."""
+def deal_weight(card, phase, last_mode=None, ctx=None):
+    """How likely a card is to be dealt next, compared with the others.
+
+    Starts from the card's own "weights" for the phase (cards.json), then
+    the dynamic boosts above. ctx comes from deal_context(); without it the
+    dynamic part is skipped (handy in tests)."""
     w = card.get("weights", {}).get(phase, 1)
     mode = card_mode(card)
-    w *= MODE_PHASE_WEIGHTS.get(mode, {}).get(phase, 1)
     if mode == "talk" and last_mode == "talk":
         w *= TALK_AFTER_TALK
+    if mode == "me":
+        if ctx and ctx["about_short"]:
+            w *= ABOUT_YOU_SHORT
+        if phase == "late":
+            w *= ABOUT_YOU_LATE
+    if phase == "late":
+        if card.get("type") == "best_of":
+            w *= VOTE_LATE
+        elif card.get("type") in ("poll", "trivia") and "weights" not in card:
+            w *= TAP_LATE
+    if ctx:
+        # Photos to fill vote categories, but not at Last call: a late photo
+        # has little time left to collect votes.
+        if phase != "late":
+            w *= ctx["photo_boost"].get(card["id"], 1)
+        crowd = NEEDS_A_CROWD.get(card["id"])
+        if crowd and ctx["players"] < crowd:
+            w *= 0.3
     # Cards that have already been handed out a lot get a little less likely,
     # which spreads the deck evenly across guests.
     w = w / (1 + 0.5 * state["assigned"].get(card["id"], 0))
@@ -2154,6 +2262,7 @@ def host_data():
                 "flat_points": flat_points(),  # the host page says "tasks" instead of "pts"
                 "joining_open": not state["joining_closed"],
                 "pulse": party_pulse(),
+                "dealing": dealing_report(),
                 # Vote cards: each category's entries, votes and current leader.
                 "best_of": [
                     {
@@ -2162,7 +2271,7 @@ def host_data():
                         "votes": sum(e["votes"] for e in st),
                         "leader": st[0]["name"] if st and st[0]["votes"] else None,
                         "leader_votes": st[0]["votes"] if st else 0,
-                        "min": c.get("min_entries", BEST_OF_MIN),
+                        "min": best_of_min(c),
                     }
                     for c in best_of_cards()
                     for st in [best_of_standings(c)]
@@ -2383,6 +2492,45 @@ def host_remove_player():
             state["mascot_line"] = None
         save()
     return jsonify({"ok": True})
+
+
+def dealing_report():
+    """For the host page: the game's phase, why, and what's being dealt more.
+    Call while holding lock."""
+    phase, ctx, players = current_phase(), deal_context(), len(state["players"])
+    if phase == "late":
+        why = "Last call" if state.get("last_call") else "Near midnight (the backup end)"
+    elif not players:
+        why = "Waiting for players to join"
+    elif phase == "early":
+        why = f"Warming up until {EARLY_TASKS_PER_PLAYER * players} tasks are done ({tasks_done()} so far)"
+    else:
+        why = "Tap Last call about 30 minutes before you end the game"
+    boosts = []
+    if ctx["about_short"] and players:
+        boosts.append(
+            f"About-you questions ({ctx['about_answers']} of {ABOUT_YOU_PER_PLAYER * players} answers)"
+        )
+    for c in best_of_cards():
+        if ctx["photo_boost"].get(c["of"], 1) > 1:
+            boosts.append(
+                f"{c['label']} ({len(best_of_entries(c['of']))} of {best_of_min(c) + 1} for a vote)"
+            )
+    if phase == "late":
+        boosts.append("Vote cards, before the finale")
+    return {"phase": phase, "why": why, "last_call": bool(state.get("last_call")), "boosts": boosts}
+
+
+@app.post("/api/host/last_call")
+def host_last_call():
+    """Last call: {"on": true} moves the game to its late phase (votes, cheers,
+    2027 cards). Tap it about 30 minutes before ending the game."""
+    check_host()
+    on = bool((request.get_json(silent=True) or {}).get("on"))
+    with lock:
+        state["last_call"] = on
+        save()
+    return jsonify({"ok": True, "last_call": on})
 
 
 @app.post("/api/host/joining")
