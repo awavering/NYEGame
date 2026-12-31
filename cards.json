@@ -376,14 +376,9 @@
       "prompt": "Vote for the most chaotic camera roll photo",
       "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
 
-    { "id": "vote_selfie_2026", "category": "Vote", "type": "best_of", "points": 1,
-      "of": "selfie_2026", "label": "2026 selfie",
-      "prompt": "Vote for the selfie that best sums up 2026",
-      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
-
-    { "id": "vote_selfie_2027", "category": "Vote", "type": "best_of", "points": 1,
-      "of": "selfie_2027", "label": "selfie of 2027 hopes",
-      "prompt": "Vote for the best selfie of 2027 hopes",
+    { "id": "vote_year_selfie", "category": "Vote", "type": "best_of", "points": 1,
+      "of": ["selfie_2026", "selfie_2027"], "label": "2026 or 2027 selfie",
+      "prompt": "Vote for the best 2026 or 2027 selfie",
       "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
 
     { "id": "vote_crispy_move", "category": "Vote", "type": "best_of", "points": 1,

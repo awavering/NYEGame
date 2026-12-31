@@ -688,13 +688,15 @@ def deal_context():
             continue
         have, need = len(best_of_entries(c["of"])), best_of_min(c) + 1  # +1: voters never see their own
         if have >= need + BEST_OF_PLENTY:
-            photo_boost[c["of"]] = PHOTO_PLENTY
+            boost = PHOTO_PLENTY
         elif have >= need:
-            photo_boost[c["of"]] = 1
+            boost = 1
         elif need - have <= 2:
-            photo_boost[c["of"]] = PHOTO_CLOSE
+            boost = PHOTO_CLOSE
         else:
-            photo_boost[c["of"]] = PHOTO_STARTING
+            boost = PHOTO_STARTING
+        for source in best_of_sources(c["of"]):  # every photo card that feeds this vote
+            photo_boost[source] = boost
     return {
         "players": players,
         "about_short": about_answers < ABOUT_YOU_PER_PLAYER * max(players, 1),
@@ -1869,23 +1871,34 @@ BEST_OF_SHOWN = 4  # entries on one vote card
 BEST_OF_WIN_POINTS = 1  # each category's winner gets 1 when the finale starts (the reveal is the prize)
 
 
+def best_of_sources(of):
+    """A vote card's "of" as a list: one card id ("selfie") or several
+    (["selfie_2026", "selfie_2027"] share one vote category)."""
+    return [of] if isinstance(of, str) else list(of or [])
+
+
 def best_of_entries(of):
-    """What one vote card's category holds. `of` is the card the entries came
-    from: photos taken for that card (only those still on the TV), or, for the
-    haiku card, every haiku tonight. Each entry: {key, pid, name, and url
-    (photo) or lines (haiku)}. Guests the host removed are left out."""
+    """What one vote card's category holds. `of` is the card (or list of
+    cards) the entries came from: photos taken for those cards (only those
+    still on the TV), or, for the haiku card, every haiku tonight. Each entry:
+    {key, pid, name, and url (photo) or lines (haiku)}. Guests the host
+    removed are left out."""
     players = state["players"]
-    if (card_by_id(of) or {}).get("type") == "haiku":
-        return [
-            {"key": f"h{i}", "pid": h["pid"], "name": h["name"], "lines": h["answer"].split(" / ")}
-            for i, h in enumerate(state["history"])
-            if h["card_id"] == of and h["result"] == "done" and h["pid"] in players
-        ]
-    return [
-        {"key": ph["id"], "pid": ph["pid"], "name": ph["name"], "url": "/photos/" + ph["file"]}
-        for ph in state["photos"]
-        if ph.get("card_id") == of and ph["status"] == "visible" and ph["pid"] in players
-    ]
+    entries = []
+    for source in best_of_sources(of):
+        if (card_by_id(source) or {}).get("type") == "haiku":
+            entries += [
+                {"key": f"h{i}", "pid": h["pid"], "name": h["name"], "lines": h["answer"].split(" / ")}
+                for i, h in enumerate(state["history"])
+                if h["card_id"] == source and h["result"] == "done" and h["pid"] in players
+            ]
+        else:
+            entries += [
+                {"key": ph["id"], "pid": ph["pid"], "name": ph["name"], "url": "/photos/" + ph["file"]}
+                for ph in state["photos"]
+                if ph.get("card_id") == source and ph["status"] == "visible" and ph["pid"] in players
+            ]
+    return entries
 
 
 def best_of_votes(card):
@@ -2512,7 +2525,7 @@ def dealing_report():
             f"About-you questions ({ctx['about_answers']} of {ABOUT_YOU_PER_PLAYER * players} answers)"
         )
     for c in best_of_cards():
-        if ctx["photo_boost"].get(c["of"], 1) > 1:
+        if ctx["photo_boost"].get(best_of_sources(c["of"])[0], 1) > 1:
             boosts.append(
                 f"{c['label']} ({len(best_of_entries(c['of']))} of {best_of_min(c) + 1} for a vote)"
             )

@@ -338,13 +338,21 @@ def validate(data, assets_dir=None):
     for i, card in enumerate(cards):
         if not isinstance(card, dict) or card.get("type") != "best_of":
             continue
-        # A vote card: "of" is the card whose photos or haikus it votes on,
+        # A vote card: "of" is the card whose photos or haikus it votes on, or a
+        # list of cards that share one vote (["selfie_2026", "selfie_2027"]).
         # "label" finishes "Best ..." (e.g. "selfie").
         of = card.get("of")
-        if of not in types_by_id:
-            errors.append(f'card #{i + 1}: vote cards need "of": the id of a photo, drawing or haiku card.')
-        elif types_by_id[of] not in ("photo", "draw", "haiku"):
-            errors.append(f'card #{i + 1}: "of" names "{of}", which is not a photo, drawing or haiku card.')
+        sources = [of] if isinstance(of, str) else of if isinstance(of, list) and of else None
+        if not sources or not all(isinstance(s, str) and s in types_by_id for s in sources):
+            errors.append(
+                f'card #{i + 1}: vote cards need "of": the id of a photo, drawing or haiku card (or a list of them).'
+            )
+        else:
+            kinds = {types_by_id[s] for s in sources}
+            if not kinds <= {"photo", "draw", "haiku"}:
+                errors.append(f'card #{i + 1}: "of" names a card that is not a photo, drawing or haiku card.')
+            elif "haiku" in kinds and len(kinds) > 1:
+                errors.append(f"card #{i + 1}: one vote can't mix haikus with pictures.")
         if not (isinstance(card.get("label"), str) and card["label"].strip()):
             errors.append(
                 f'card #{i + 1}: vote cards need a "label", like "selfie" (shown as "Best selfie").'
