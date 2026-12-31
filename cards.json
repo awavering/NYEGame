@@ -199,11 +199,11 @@
       "prompt": "Draw {thing} and upload it",
       "hint": "Draw with your finger." },
 
-    { "id": "no_phone", "category": "Challenge", "type": "timer", "minutes": 5, "points": 3,
-      "prompt": "Give someone else your phone to hold for five minutes",
-      "hint": "Press Start, hand your phone over, and get it back after five minutes to press Done.",
+    { "id": "no_phone", "category": "Challenge", "type": "timer", "minutes": 1, "points": 3,
+      "prompt": "Give someone else your phone to hold for one minute",
+      "hint": "Press Start, hand your phone over, and get it back after one minute to press Done.",
       "weights": { "early": 1, "mid": 0.5, "late": 0 },
-      "tv_line": "📵 {name} gave their phone to someone else for five minutes!" },
+      "tv_line": "📵 {name} gave their phone to someone else for a whole minute!" },
 
     { "id": "venmo_albert", "category": "Challenge", "type": "confirm", "points": 1, "once": true,
       "prompt": "Send Albert $1 ({albert_handle}). Press Done once it's sent.",
