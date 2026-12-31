@@ -56,9 +56,8 @@
   .bounce { position:absolute; left:0; top:0; width:var(--cw); background:#fff; border-radius:16px; padding:10px; color:#222; box-shadow:0 10px 30px rgba(0,0,0,.5); will-change:transform; }
   .bounce img { width:100%; height:calc(var(--cw) * .78); object-fit:cover; border-radius:10px; display:block; }
   .bounce .cap { padding-top:8px; line-height:1.15; }
-  /* the caption leads with the task (up to two lines), then who took it, smaller */
-  .bounce .cap b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
-                   font-size:calc(var(--cw) * .075); line-height:1.2; min-height:2.4em; }
+  /* the caption leads with the whole task (it wraps, never cut off), then who took it, smaller */
+  .bounce .cap b { display:block; font-size:calc(var(--cw) * .075); line-height:1.2; }
   .bounce .cap span { display:block; font-size:calc(var(--cw) * .06); color:#777; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* votes from the vote cards ("🏆 5 votes · leading"); empty until someone votes */
   .bounce .cap em { display:block; font-style:normal; font-weight:800; font-size:calc(var(--cw) * .065); color:#b8860b; min-height:1.2em; }
