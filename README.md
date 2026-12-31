@@ -16,7 +16,7 @@ it is in [DEVELOPMENT.md](DEVELOPMENT.md#nearlyfreespeech-nyealbertwaveringcom))
   trivia answer was right, who really wrote a "Who said it?" quote, how close a guess was.
 - **Later in the night**, cards that need other guests' answers join the deck: "Who said it?"
   quizzes on the About you answers, "guess the average age", and vote cards ("vote for the
-  best selfie") once a category has 4 entries.
+  best selfie") once a category has 3 entries.
 - **The TV** shows the join code, the scoreboard, photos bouncing around (with their votes),
   answers and haikus full screen, poll results, and a news ticker of everything that happens.
   Paper notes bounce alongside the photos all night: poll tallies, how guests did on each
@@ -83,7 +83,7 @@ has done 3 tasks per player, then it's "mid", and "late" starts when the host ta
 **Dealing adjusts itself** on top of that: About-you questions come up more until there are 2
 answers per player; a photo card comes up more when its vote category is close to unlocking
 (and less once it has plenty); vote cards double at Last call while polls and trivia ease off;
-with fewer than 8 players, vote categories unlock at 3 entries and "find someone born in your
+with fewer than 8 players, vote categories unlock at 2 entries instead of 3 and "find someone born in your
 month" comes up less. The host page shows the phase and what is being boosted.
 
 **First cards:** `"starter": true` marks a card a brand-new guest can get first. Keep
