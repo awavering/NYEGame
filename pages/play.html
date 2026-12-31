@@ -284,7 +284,8 @@ function drawCard() {
   $('#skip').onclick = () => respond('decline');
   drawSkip();
   const body = $('#body');
-  ({ confirm: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
+  // ask_about ("Find Ann and ask her about ...") is just a Done button, like confirm.
+  ({ confirm: cardConfirm, ask_about: cardConfirm, text: cardText, number: cardText, photo: cardPhoto, draw: cardDraw,
      timer: cardTimer, gforce: cardGforce,
      who_said_it: cardWhoSaidIt, haiku: cardHaiku, compass: cardCompass,
      tilt_carry: cardTiltCarry, face_down: cardFaceDown, stop_clock: cardStopClock,

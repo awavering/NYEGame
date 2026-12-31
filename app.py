@@ -530,6 +530,15 @@ def pick_card(pid, first=False):
             if quote:
                 quotes[c["id"]] = quote
     pool = [c for c in pool if c["type"] != "who_said_it" or c["id"] in quotes]
+    # Same for "ask someone about ..." cards: they wait until another guest
+    # has said what they wish someone would ask them about.
+    asks = {}
+    for c in pool:
+        if c["type"] == "ask_about":
+            target = ask_about_target(pid, c)
+            if target:
+                asks[c["id"]] = target
+    pool = [c for c in pool if c["type"] != "ask_about" or c["id"] in asks]
     # A vote card ("vote for the best selfie") waits until its category has
     # enough entries that aren't this guest's own; then it shows a random few.
     ballots = {}
@@ -580,6 +589,10 @@ def pick_card(pid, first=False):
         # Remember which answer this guest was shown, so they never get the
         # same quote twice (even if they skip it).
         p.setdefault("quotes_seen", []).append(extra["history_index"])
+    if card["type"] == "ask_about":
+        extra = asks[card["id"]]
+        # Never send the same guest to ask about the same answer twice.
+        p.setdefault("asks_seen", []).append(extra["history_index"])
     if card["type"] == "best_of":
         # Names stay on the server, so guests vote for the entry, not the person.
         extra = {
@@ -632,6 +645,38 @@ def average_answer(card_id):
     if not latest:
         return None, 0
     return sum(latest.values()) / len(latest), len(latest)
+
+
+def ask_about_target(pid, card):
+    """Pick another guest's answer for an "ask someone about ..." card.
+
+    Looks at answers to the card's "from" text card (e.g. "What do you wish
+    someone would ask you about?") by guests still at the party, never the
+    player's own and never one they were already sent to ask about. Answers
+    that fewer guests have been sent to ask about come first, so everyone who
+    answered gets asked. Returns {"history_index", "name", "answer"}, or None
+    when there's nobody to ask yet."""
+    already = set(state["players"][pid].get("asks_seen", []))
+    sent = {}  # history index -> how many guests were already sent to ask about it
+    for q in state["players"].values():
+        for i in q.get("asks_seen", []):
+            sent[i] = sent.get(i, 0) + 1
+    candidates = [
+        i
+        for i, h in enumerate(state["history"])
+        if h["card_id"] == card.get("from")
+        and h["result"] == "done"
+        and h.get("answer")
+        and h["pid"] != pid
+        and h["pid"] in state["players"]
+        and i not in already
+    ]
+    if not candidates:
+        return None
+    random.shuffle(candidates)
+    i = min(candidates, key=lambda i: sent.get(i, 0))
+    h = state["history"][i]
+    return {"history_index": i, "name": state["players"][h["pid"]]["name"], "answer": h["answer"]}
 
 
 def who_said_it_quote(pid, card):
@@ -719,6 +764,9 @@ def render_prompt(card, cur):
     if card["type"] == "who_said_it" and cur.get("extra", {}).get("question"):
         return cur["extra"]["question"]
     text = text.replace("{asked}", cur.get("extra", {}).get("asked", "this"))
+    if card["type"] == "ask_about":  # "Find {name} and ask them about this: “{answer}”"
+        text = text.replace("{name}", cur.get("extra", {}).get("name", "someone"))
+        text = text.replace("{answer}", cur.get("extra", {}).get("answer", ""))
     return text
 
 

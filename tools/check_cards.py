@@ -36,13 +36,14 @@ CARD_TYPES = {
     "poll",
     "trivia",
     "best_of",
+    "ask_about",
 }
 PHASES = {"early", "mid", "late"}
 CAMERAS = {"user", "environment", "library"}
 POLL_OPTIONS = (2, 6)  # a poll card has 2 to 6 answers to tap
 POLL_OPTION_CHARS = 30  # each one fits on a phone button and a TV bar
 GRADES = {"minutes_to_midnight", "average_answer"}
-KNOWN_PLACEHOLDERS = {"thing", "albert_handle", "asked"}
+KNOWN_PLACEHOLDERS = {"thing", "albert_handle", "asked", "name", "answer"}
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
 LONG_PROMPT = 140  # characters; longer prompts get cramped on a phone
 
@@ -212,6 +213,14 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
         sources = card.get("from")
         if not isinstance(sources, list) or not sources or not all(isinstance(s, str) for s in sources):
             errors.append(f'{where}: who_said_it needs "from": a list of text card ids to quote.')
+    if ctype == "ask_about":
+        # "from": the text card whose answers it sends guests to ask about, e.g.
+        # "wish_asked". The prompt names the guest ({name}) and their answer ({answer}).
+        if not isinstance(card.get("from"), str):
+            errors.append(f'{where}: ask_about needs "from": the id of one text card.')
+        text = card.get("prompt") if isinstance(card.get("prompt"), str) else ""
+        if "{name}" not in text or "{answer}" not in text:
+            errors.append(f"{where}: an ask_about prompt needs both {{name}} and {{answer}}.")
     if ctype in ("poll", "trivia") or "options" in card:
         # "options": the answers to tap, e.g. ["Kiss", "Hug", "High-five"].
         opts = card.get("options")
@@ -249,6 +258,8 @@ def _check_card(i, card, draw_things, settings, assets_dir, errors, warnings):
             errors.append(f"{where}: {{thing}} only works on draw cards, and needs draw_things.")
         elif name == "asked" and ctype != "who_said_it":
             errors.append(f"{where}: {{asked}} only works on who_said_it cards.")
+        elif name in ("name", "answer") and ctype != "ask_about":
+            errors.append(f"{where}: {{{name}}} only works in the prompt of ask_about cards.")
         elif name == "albert_handle" and not settings.get("albert_handle"):
             warnings.append(f'{where}: uses {{albert_handle}} but settings has no "albert_handle".')
         elif name not in KNOWN_PLACEHOLDERS:
@@ -311,6 +322,11 @@ def validate(data, assets_dir=None):
                 errors.append(
                     f'card #{i + 1}: "from" names "{source}", which has a "tv_line" (that spoils the quiz).'
                 )
+
+    for i, card in enumerate(cards):
+        if isinstance(card, dict) and card.get("type") == "ask_about" and isinstance(card.get("from"), str):
+            if types_by_id.get(card["from"]) != "text":
+                errors.append(f'card #{i + 1}: "from" names "{card["from"]}", which is not a text card.')
 
     for i, card in enumerate(cards):
         if not isinstance(card, dict) or card.get("type") != "best_of":

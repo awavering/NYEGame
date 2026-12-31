@@ -272,7 +272,7 @@ def test_player_sees_every_card_before_a_repeat(make_player):
         [
             c
             for c in game.load_cards()["cards"]
-            if c["type"] not in ("who_said_it", "best_of")
+            if c["type"] not in ("who_said_it", "best_of", "ask_about")
             and c.get("grade") != "average_answer"
             and not c.get("paused")
         ]
@@ -1987,14 +1987,8 @@ def test_host_sees_each_vote_card(client, host, make_player):
         "leader_votes": 0,
         "min": 4,
     }
-    assert set(rows) == {
-        "selfie",
-        "photo of Bobby or Kaitlin",
-        "chaotic camera roll photo",
-        "crowd shot",
-        "drawing",
-        "haiku",
-    }
+    # One row per vote card in cards.json.
+    assert set(rows) == {c["label"] for c in game.load_cards()["cards"] if c["type"] == "best_of"}
 
 
 def test_old_vote_endpoints_are_gone(client, host):
@@ -2091,3 +2085,48 @@ def test_notes_are_capped_newest_first_and_leave_with_removed_guests(client, hos
     assert notes[0] == {"id": "record:gforce", "kind": "record", "t": notes[0]["t"], "text": "3.21 g by Ann"}
     client.post("/api/host/player/remove", json={"pid": ann.pid}, headers=host)
     assert tv_notes(client) == []
+
+
+# ---------------------------------------------------------------- ask someone about what they wish people asked
+
+
+def test_ask_about_card_waits_for_an_answer_then_names_the_guest(make_player):
+    ann, ben = make_player("Ann"), make_player("Ben")
+    with game.lock:
+        assert game.ask_about_target(ben.pid, game.card_by_id("ask_about")) is None  # nobody has answered yet
+    ann.give("wish_asked")
+    assert ann.respond("wish_asked", answer="my sourdough starter").status_code == 200
+    with game.lock:
+        card = game.card_by_id("ask_about")
+        assert game.ask_about_target(ann.pid, card) is None  # never your own answer
+        target = game.ask_about_target(ben.pid, card)
+        assert target["name"] == "Ann" and target["answer"] == "my sourdough starter"
+        ben_p = game.state["players"][ben.pid]
+        ben_p["current"] = {"card_id": "ask_about", "assigned_at": 0, "started_at": None, "extra": target}
+        ben_p.setdefault("asks_seen", []).append(target["history_index"])
+    assert ben.me()["card"]["prompt"] == "Find Ann and ask them about this: “my sourdough starter”"
+    assert ben.respond("ask_about").status_code == 200
+    with game.lock:
+        assert game.ask_about_target(ben.pid, card) is None  # not the same answer twice
+
+
+def test_ask_about_spreads_asks_across_guests(make_player):
+    ann, ben, cy = make_player("Ann"), make_player("Ben"), make_player("Cy")
+    for p, topic in ((ann, "chess"), (ben, "my garden")):
+        p.give("wish_asked")
+        p.respond("wish_asked", answer=topic)
+    with game.lock:
+        card = game.card_by_id("ask_about")
+        first = game.ask_about_target(cy.pid, card)
+        game.state["players"][cy.pid]["asks_seen"] = [first["history_index"]]
+        assert game.ask_about_target(ann.pid, card)["name"] == "Ben"  # Ann can only be sent to Ben
+        # A fresh guest is pointed at whoever has been asked least so far.
+        eve = make_player("Eve")
+        assert game.ask_about_target(eve.pid, card)["history_index"] != first["history_index"]
+
+
+def test_new_photo_cards_take_photos(make_player):
+    ann = make_player("Ann")
+    for card_id in ("selfie_2026", "selfie_2027", "crispy_move"):
+        ann.give(card_id)
+        assert ann.upload(card_id).status_code == 200, card_id
