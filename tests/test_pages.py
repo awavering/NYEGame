@@ -254,6 +254,14 @@ def test_finale_headlines_rotate_starting_with_the_right_one(tmp_path):
     result = subprocess.run(["node", str(js)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
-        "midnight": ["🎆 HAPPY NEW YEAR! 🎆", "🥂 HERE'S TO 2027! 🥂", "🎉 THANKS FOR PLAYING! 🎉"],
-        "thanks": ["🎉 THANKS FOR PLAYING! 🎉", "🎆 HAPPY NEW YEAR! 🎆", "🥂 HERE'S TO 2027! 🥂"],
+        "midnight": [
+            "🎆\u00a0HAPPY NEW YEAR!\u00a0🎆",
+            "🥂\u00a0HERE'S TO 2027!\u00a0🥂",
+            "🎉\u00a0THANKS FOR PLAYING!\u00a0🎉",
+        ],
+        "thanks": [
+            "🎉\u00a0THANKS FOR PLAYING!\u00a0🎉",
+            "🎆\u00a0HAPPY NEW YEAR!\u00a0🎆",
+            "🥂\u00a0HERE'S TO 2027!\u00a0🥂",
+        ],
     }
