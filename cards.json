@@ -43,6 +43,14 @@
     { "id": "bobby_kaitlin", "category": "Photos", "type": "photo", "camera": "environment", "points": 2,
       "prompt": "Take a photo of Bobby or Kaitlin" },
 
+    { "id": "selfie_2026", "category": "Photos", "type": "photo", "camera": "user", "points": 2,
+      "prompt": "Take a selfie that sums up your 2026",
+      "hint": "A face, a pose, a prop: whatever 2026 was for you. It will be shown on the TV." },
+
+    { "id": "selfie_2027", "category": "Photos", "type": "photo", "camera": "user", "points": 2,
+      "prompt": "Take a selfie showing what you hope 2027 will be like",
+      "hint": "Act it out. It will be shown on the TV." },
+
     { "id": "camera_roll", "category": "Photos", "type": "photo", "camera": "library", "points": 1,
       "prompt": "Share the most chaotic photo in your camera roll from 2026",
       "hint": "Keep it family-friendly. It will be shown on the TV." },
@@ -146,6 +154,21 @@
     { "id": "haiku", "category": "Creative", "type": "haiku", "points": 3,
       "prompt": "Write a haiku about 2026, New Year's Eve, or 2027",
       "hint": "Write about something from 2026, something from tonight, or something you want in 2027." },
+
+    { "id": "crispy_move", "category": "Crispy", "type": "photo", "camera": "environment", "points": 2,
+      "image": "dog.png",
+      "prompt": "Move Crispy somewhere new and take a photo of her there",
+      "hint": "Somewhere she hasn't been yet tonight. Leave her there for the next person to find." },
+
+    { "id": "wish_asked", "category": "About you", "type": "text", "points": 1, "once": true, "max_words": 8,
+      "prompt": "What do you wish someone would ask you about?",
+      "hint": "Keep it short. Someone here may be sent to ask you about it later tonight.",
+      "placeholder": "My trip to Japan" },
+
+    { "id": "ask_about", "category": "Social", "type": "ask_about", "points": 2,
+      "from": "wish_asked",
+      "prompt": "Find {name} and ask them about this: “{answer}”",
+      "hint": "They said they wish someone would ask. Press Done once you've talked." },
 
     { "id": "who_said_it", "category": "Social", "type": "who_said_it", "points": 2,
       "from": ["crispy", "my_talent", "my_2026", "my_resolution", "my_never_eat", "my_first_job",
