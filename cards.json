@@ -370,6 +370,21 @@
       "prompt": "Vote for the most chaotic camera roll photo",
       "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
 
+    { "id": "vote_selfie_2026", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "selfie_2026", "label": "2026 selfie",
+      "prompt": "Vote for the selfie that best sums up 2026",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
+    { "id": "vote_selfie_2027", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "selfie_2027", "label": "selfie of 2027 hopes",
+      "prompt": "Vote for the best selfie of 2027 hopes",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
+    { "id": "vote_crispy_move", "category": "Vote", "type": "best_of", "points": 1,
+      "of": "crispy_move", "label": "Crispy hiding spot",
+      "prompt": "Vote for Crispy's best new spot",
+      "hint": "Tap your favourite. The winners are shown on the TV when the game ends." },
+
     { "id": "vote_crowd", "category": "Vote", "type": "best_of", "points": 1,
       "of": "crowd", "label": "crowd shot",
       "prompt": "Vote for the best crowd shot",

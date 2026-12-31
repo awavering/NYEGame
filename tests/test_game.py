@@ -1987,14 +1987,8 @@ def test_host_sees_each_vote_card(client, host, make_player):
         "leader_votes": 0,
         "min": 4,
     }
-    assert set(rows) == {
-        "selfie",
-        "photo of Bobby or Kaitlin",
-        "chaotic camera roll photo",
-        "crowd shot",
-        "drawing",
-        "haiku",
-    }
+    # One row per vote card in cards.json.
+    assert set(rows) == {c["label"] for c in game.load_cards()["cards"] if c["type"] == "best_of"}
 
 
 def test_old_vote_endpoints_are_gone(client, host):
